@@ -44,6 +44,10 @@ EOF
 cat > "${test}/tsa.py" <<'EOF'
 import http.server, os, subprocess
 class Handler(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        with open('request.txt', 'a') as f:
+            f.write(self.path)
+        self.send_error(404)
     def do_POST(self):
         with open('request.tsq', 'wb') as f:
             f.write(self.rfile.read(int(self.headers['Content-Length'])))
@@ -114,6 +118,19 @@ for option in --IART=artist "" ; do
     expect_success "none" -v ${certificate} --C2PA-Sign-TA-URL= --C2PA-Sign-Key="${test}/signer.key" ${option} "${test}/none.wav"
     expect_stderr "none" "there is no timestamp in the signature"
 done
+
+# no request to a host which is in the content of the file. The result of the signature depends on the version of the library
+python3 - "${original}" "${test}/remote.wav" "http://127.0.0.1:$(<"${test}/port")/remote.c2pa" <<'EOF'
+import struct, sys
+xmp = f'''<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description
+ rdf:about="" xmlns:dcterms="http://purl.org/dc/terms/" dcterms:provenance="{sys.argv[3]}"/></rdf:RDF></x:xmpmeta>'''.encode()
+xmp += b' ' * (len(xmp) % 2)
+b = open(sys.argv[1], 'rb').read() + b'XMP ' + struct.pack('<I', len(xmp)) + xmp
+open(sys.argv[2], 'wb').write(b[:4] + struct.pack('<I', len(b) - 8) + b[8:])
+EOF
+run_bwfmetaedit --C2PA-Verify --out-tech "${test}/remote.wav"
+run_bwfmetaedit ${certificate} --C2PA-Sign-TA-URL= --C2PA-Sign-Key="${test}/signer.key" "${test}/remote.wav"
+[ ! -e "${test}/request.txt" ] || error "${test}/remote" "request to a host which is in the content of the file"
 
 # not a list of certificates
 for option in --C2PA-Trust-List --C2PA-TSA-Trust-List --C2PA-User-Anchors ; do

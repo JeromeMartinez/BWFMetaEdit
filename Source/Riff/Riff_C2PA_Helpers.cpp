@@ -695,6 +695,19 @@ static string C2PA_TrustSettings(Riff_Handler* Handler, C2paSettings* Settings)
 }
 
 //---------------------------------------------------------------------------
+//Hosts the library is permitted to contact, JSON content of an array. By default it contacts the ones which are in the
+//content of the files (e.g. remote manifest, issuer of an identity), only the timestamp authority of the user is kept
+static string C2PA_AllowedHosts(const string& TA_URL)
+{
+    size_t Host=TA_URL.find("://");
+    if (Host==string::npos)
+        return string();
+    Host+=3;
+    string Authority=TA_URL.substr(Host, TA_URL.find_first_of("/?#", Host)-Host);
+    return '"'+Json_EscapeString(TA_URL.substr(0, Host)+Authority.substr(Authority.rfind('@')+1))+'"';
+}
+
+//---------------------------------------------------------------------------
 //CreatedLabels: assertions which are always attributed to the signer, JSON content of an array
 //Signer: signer for external manifests, it belongs to the context (it is deleted in case of error)
 static C2paContext* C2PA_ContextNew(Riff_Handler* Handler, const string& CreatedLabels=string(), C2paSigner* Signer=NULL)
@@ -715,7 +728,7 @@ static C2paContext* C2PA_ContextNew(Riff_Handler* Handler, const string& Created
     C2paSettings* Settings=c2pa_settings_new();
     if (Settings)
     {
-        string SettingsJson="{\"trust\":{"+C2PA_TrustSettings(Handler, Settings)+'}';
+        string SettingsJson="{\"core\":{\"allowed_network_hosts\":["+C2PA_AllowedHosts(Handler->C2PA_SignTA_URL)+"]},\"trust\":{"+C2PA_TrustSettings(Handler, Settings)+'}';
         if (!CreatedLabels.empty())
             SettingsJson+=",\"builder\":{\"created_assertion_labels\":["+CreatedLabels+"]}";
         SettingsJson+='}';
