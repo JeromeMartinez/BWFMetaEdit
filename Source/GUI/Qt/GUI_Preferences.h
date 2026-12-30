@@ -149,6 +149,7 @@ enum option_tables
 enum option_trace
 {
     Option_Trace_UseDec,
+    Option_Trace_Content,
     Option_Trace_Max
 };
 

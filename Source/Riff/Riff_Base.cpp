@@ -101,6 +101,10 @@ void Riff_Base::Read (chunk &Chunk_In)
         */
 
         Global->Trace<<endl;
+
+        //Content
+        if (Global->Trace_Content && Chunk.Header.List==0x00000000)
+            Trace_Content();
     }
 
     //Specific to a chunk
@@ -157,6 +161,38 @@ void Riff_Base::Read (chunk &Chunk_In)
     //We want at least a WAVE chunk at the begining
     if (Global->In.Position_Get()>=Global->In.Size_Get() && Global->WAVE==NULL)
         throw exception_valid("no WAV header");
+}
+
+//---------------------------------------------------------------------------
+void Riff_Base::Trace_Content ()
+{
+    //Reading the first bytes of the content, file position is kept
+    int8u Buffer[256];
+    int64u Position=Global->In.Position_Get();
+    size_t Size=Chunk.Content.Size<sizeof(Buffer)?(size_t)Chunk.Content.Size:sizeof(Buffer);
+    Size=Global->In.Read(Buffer, Size);
+    Global->In.GoTo(Position);
+
+    //One line per 16 bytes: offset, hexadecimal and ASCII representations
+    static const char* Hex="0123456789ABCDEF";
+    for (size_t Line=0; Line<Size; Line+=16)
+    {
+        Global->Trace<<"    "<<right<<setfill('0')<<setw(Global->Trace_UseDec?10:8)<<Ztring::ToZtring(Position+Line, Global->Trace_UseDec?10:16).To_UTF8()<<"  ";
+        string Ascii;
+        for (size_t Pos=Line; Pos<Line+16; Pos++)
+        {
+            if (Pos<Size)
+            {
+                Global->Trace<<Hex[Buffer[Pos]>>4]<<Hex[Buffer[Pos]&0xF]<<' ';
+                Ascii+=(Buffer[Pos]>=0x20 && Buffer[Pos]<0x7F)?(char)Buffer[Pos]:'.';
+            }
+            else
+                Global->Trace<<"   ";
+        }
+        Global->Trace<<' '<<Ascii<<endl;
+    }
+    if (Size<Chunk.Content.Size)
+        Global->Trace<<"    ..."<<endl;
 }
 
 //---------------------------------------------------------------------------

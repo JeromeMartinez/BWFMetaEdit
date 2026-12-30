@@ -139,6 +139,7 @@ GUI_Main::GUI_Main(Core* _C)
     }
 
     Trace_UseDec_Set(Preferences->Group_Option_Checked_Get(Group_Trace, Option_Trace_UseDec));
+    Trace_Content_Set(Preferences->Group_Option_Checked_Get(Group_Trace, Option_Trace_Content));
 
     /*
     Menu_View_Technical_Table->setChecked(true);
@@ -530,6 +531,19 @@ bool GUI_Main::Trace_UseDec_Get()
 void GUI_Main::Trace_UseDec_Set(bool UseDec)
 {
     C->Trace_UseDec=UseDec;
+    C->Menu_File_Options_Update();
+}
+
+//---------------------------------------------------------------------------
+bool GUI_Main::Trace_Content_Get()
+{
+    return C->Trace_Content;
+}
+
+//---------------------------------------------------------------------------
+void GUI_Main::Trace_Content_Set(bool Content)
+{
+    C->Trace_Content=Content;
     C->Menu_File_Options_Update();
 }
 

@@ -183,6 +183,7 @@ Core::Core()
     Batch_IsBackuping=false;
 
     Trace_UseDec=false;
+    Trace_Content=false;
     #if defined(ENABLE_C2PA)
     Out_C2PA_JSON=false;
     VerifyC2PA=false;
@@ -2565,6 +2566,7 @@ void Core::Options_Update(handlers::iterator &Handler)
         Handler->second.Riff->Bext_DefaultVersion=Bext_DefaultVersion;
         Handler->second.Riff->Bext_MaxVersion=Bext_MaxVersion;
         Handler->second.Riff->Trace_UseDec=Trace_UseDec;
+        Handler->second.Riff->Trace_Content=Trace_Content;
         Handler->second.Riff->RevertToRiff=RevertToRiff;
         Handler->second.Riff->Encoding=Encoding;
         Handler->second.Riff->Fallback_Encoding=Fallback_Encoding;

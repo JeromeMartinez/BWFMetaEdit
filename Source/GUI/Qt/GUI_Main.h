@@ -55,6 +55,8 @@ public:
     void Bext_Toggle_Set(bool Version);
     bool Trace_UseDec_Get();
     void Trace_UseDec_Set(bool UseDec);
+    bool Trace_Content_Get();
+    void Trace_Content_Set(bool Content);
     void OpenSaveDirectory_Set(const string &Value);
     void BackupDirectory_Set(const string &Value);
     void LogFile_Set(const string &Value);

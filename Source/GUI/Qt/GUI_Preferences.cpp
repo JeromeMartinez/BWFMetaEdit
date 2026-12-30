@@ -297,6 +297,7 @@ options Groups[Group_Max]=
         Option_Trace_Max,
         {
             {"Trace_UseDec", "Use decimal instead of hexadecimal numbers for adresses and sizes (Apply only to newly opened files)", Type_CheckBox, false},
+            {"Trace_Content", "Show the first 256 bytes of the content of each chunk (Apply only to newly opened files)", Type_CheckBox, false},
         },
         false,
         true,
@@ -891,6 +892,8 @@ void GUI_Preferences::OnClicked ()
 
     if (CheckBoxes[Group_Trace*options::MaxCount+Option_Trace_UseDec]->isChecked()!=Main->Trace_UseDec_Get())
         Main->Trace_UseDec_Set(CheckBoxes[Group_Trace*options::MaxCount+Option_Trace_UseDec]->isChecked());
+    if (CheckBoxes[Group_Trace*options::MaxCount+Option_Trace_Content]->isChecked()!=Main->Trace_Content_Get())
+        Main->Trace_Content_Set(CheckBoxes[Group_Trace*options::MaxCount+Option_Trace_Content]->isChecked());
 
     if (CheckBoxes[Group_Rules*options::MaxCount+Option_Rules_CodingHistory_Rec]->isChecked())
     {

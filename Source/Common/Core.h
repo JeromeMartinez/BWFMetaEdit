@@ -176,6 +176,7 @@ public:
     Ztring                              ApplicationFolder;
     Ztring                              LogFile;
     bool                                Trace_UseDec;
+    bool                                Trace_Content;
     Riff_Encoding                       Encoding;
     Riff_Encoding                       Fallback_Encoding;
     Riff_Encoding                       Write_Encoding;

@@ -477,6 +477,7 @@ public:
         bool                IsBW64;
         bool                DataSize_IsMax; //The 32-bit size of the data chunk in the file is 0xFFFFFFFF (size is in ds64)
         bool                Trace_UseDec;
+        bool                Trace_Content;
         bool                Read_Only;
         bool                BextDescriptionFromFileName;
         bool                OriginatorReferenceFromFileName;
@@ -526,6 +527,7 @@ public:
             IsBW64=false;
             DataSize_IsMax=false;
             Trace_UseDec=false;
+            Trace_Content=false;
             Read_Only=false;
             BextDescriptionFromFileName=false;
             OriginatorReferenceFromFileName=false;
@@ -711,6 +713,7 @@ protected :
     //---------------------------------------------------------------------------
     //Read/Write helpers
     void Read_Internal_ReadAllInBuffer  ();
+    void Trace_Content                  ();
     void Modify_Internal_Subs           (int32u Chunk_Name_0, int32u Chunk_Name_1, int32u Chunk_Name_2);
     void Write_Internal_Subs            ();
 

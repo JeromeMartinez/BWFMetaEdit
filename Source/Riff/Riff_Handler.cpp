@@ -297,6 +297,7 @@ Riff_Handler::Riff_Handler ()
     EmbedMD5=false;
     EmbedMD5_AuthorizeOverWritting=false;
     Trace_UseDec=false;
+    Trace_Content=false;
     RevertToRiff=false;
     Encoding=Encoding_UTF8;
     Fallback_Encoding=Encoding_8859_1;
@@ -3818,6 +3819,7 @@ void Riff_Handler::Options_Update_Internal(bool Update)
     Chunks->Global->EmbedMD5=EmbedMD5;
     Chunks->Global->EmbedMD5_AuthorizeOverWritting=EmbedMD5_AuthorizeOverWritting;
     Chunks->Global->Trace_UseDec=Trace_UseDec;
+    Chunks->Global->Trace_Content=Trace_Content;
     #if defined(ENABLE_C2PA)
     Chunks->Global->VerifyC2PA=VerifyC2PA;
     Chunks->Global->VerifyC2PA_Force=VerifyC2PA_Force;
