@@ -244,13 +244,17 @@ std::string Help()
     ToDisplay<<"                        no action is declared (e.g. reason of the modification)"<<std::endl;
     ToDisplay<<"--C2PA-Sign-TA-URL=     RFC3161 timestamp authority URL. Without a timestamp, the signature is not valid"<<std::endl;
     ToDisplay<<"                        after the end of the certificate"<<std::endl;
-    ToDisplay<<"--C2PA-User-Anchors=    Path to a PEM bundle of additional trust anchor root certificates (signers and"<<std::endl;
-    ToDisplay<<"                        timestamp authorities), used when verifying signatures (e.g. for a private/test"<<std::endl;
-    ToDisplay<<"                        CA)"<<std::endl;
+    ToDisplay<<"--C2PA-User-Anchors=    Path to a PEM bundle of additional trust anchor root certificates (signers,"<<std::endl;
+    ToDisplay<<"                        timestamp authorities and identities), used when verifying signatures (e.g. for"<<std::endl;
+    ToDisplay<<"                        a private/test CA)"<<std::endl;
     ToDisplay<<"--C2PA-Trust-List=      Path to a PEM trust list of signers replacing the built-in one, for using a newer"<<std::endl;
     ToDisplay<<"                        official list (C2PA-TRUST-LIST.pem in"<<std::endl;
     ToDisplay<<"                        https://github.com/c2pa-org/conformance-public/tree/main/trust-list)"<<std::endl;
     ToDisplay<<"--C2PA-TSA-Trust-List=  Same for timestamp authorities (C2PA-TSA-TRUST-LIST.pem)"<<std::endl;
+    ToDisplay<<"--C2PA-Identity-Trust-List= Path to a PEM trust list for the identities of persons and organizations"<<std::endl;
+    ToDisplay<<"                        which are in addition to the signer in the manifest (CAWG identity). There is no"<<std::endl;
+    ToDisplay<<"                        built-in list: without it, an identity is shown as not trusted, with a warning"<<std::endl;
+    ToDisplay<<"                        instead of an error"<<std::endl;
     ToDisplay<<""<<std::endl;
     ToDisplay<<"*******************************************************************************"<<std::endl;
     #endif // defined(ENABLE_C2PA)

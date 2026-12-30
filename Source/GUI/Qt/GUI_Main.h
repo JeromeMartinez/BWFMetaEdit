@@ -68,6 +68,7 @@ public:
     void C2PA_UserAnchors_Set(const string &Value);
     void C2PA_TrustList_Set(const string &Value);
     void C2PA_TSATrustList_Set(const string &Value);
+    void C2PA_IdentityTrustList_Set(const string &Value);
     #endif // defined(ENABLE_C2PA)
 
     //Preferences

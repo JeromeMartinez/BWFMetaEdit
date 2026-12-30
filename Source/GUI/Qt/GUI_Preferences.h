@@ -229,6 +229,7 @@ private:
     void OnC2PA_UserAnchors_BrowseClicked(bool Checked);
     void OnC2PA_TrustList_BrowseClicked(bool Checked);
     void OnC2PA_TSATrustList_BrowseClicked(bool Checked);
+    void OnC2PA_IdentityTrustList_BrowseClicked(bool Checked);
     void OnC2PA_TrustList_ResetClicked(bool Checked);
     #endif // defined(ENABLE_C2PA)
 
@@ -282,6 +283,8 @@ private:
     QPushButton*    C2PA_TrustList_Browse;
     QLineEdit*      C2PA_TSATrustList_Path;
     QPushButton*    C2PA_TSATrustList_Browse;
+    QLineEdit*      C2PA_IdentityTrustList_Path;
+    QPushButton*    C2PA_IdentityTrustList_Browse;
     QPushButton*    C2PA_TrustList_Reset;
     #endif // defined(ENABLE_C2PA)
 };

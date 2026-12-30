@@ -41,6 +41,7 @@
 #include <QJsonObject>
 #include <QList>
 #include <QRegularExpression>
+#include <algorithm>
 #include <cstdlib>
 using namespace ZenLib;
 using namespace std;
@@ -597,6 +598,10 @@ void GUI_Main_xxxx_C2PADialog::OnMenu_ClearImport ()
 //---------------------------------------------------------------------------
 QLabel* GUI_Main_xxxx_C2PADialog::Build_StatusBanner ()
 {
+    //Issue with an identity, e.g. "identity not trusted" or "identity of a previous manifest not valid"
+    const size_t Identity_Pos=Status.find("identity ");
+    const QString Identity=Identity_Pos==string::npos?QString():QString::fromUtf8(Status.substr(Identity_Pos, Status.find(')', Identity_Pos)-Identity_Pos).c_str());
+    const bool Identity_IsInvalid=Identity.endsWith("not valid");
     QString Text;
     QString Color;
     if (Status=="No")
@@ -612,13 +617,13 @@ QLabel* GUI_Main_xxxx_C2PADialog::Build_StatusBanner ()
     }
     else if (Status.compare(0, 7, "Trusted")==0)
     {
-        Text=QString(QChar(0x2714))+" "+tr("Signature is valid and the signer is trusted");
-        Color=GUI_Colors::Success();
+        Text=QString(QChar(Identity.isEmpty()?0x2714:0x26A0))+" "+tr("Signature is valid and the signer is trusted");
+        Color=Identity.isEmpty()?GUI_Colors::Success():(Identity_IsInvalid?GUI_Colors::Error():GUI_Colors::Warning());
     }
     else if (Status.compare(0, 5, "Valid")==0)
     {
-        Text=QString(QChar(0x26A0))+" "+(Status.find("previous manifest")==string::npos?tr("Signature is valid, but the signer is not in the trust list"):tr("Signature is valid, but the signer of a previous manifest is not in the trust list"));
-        Color=GUI_Colors::Warning();
+        Text=QString(QChar(0x26A0))+" "+(Status.find("signer of a previous manifest")==string::npos?tr("Signature is valid, but the signer is not in the trust list"):tr("Signature is valid, but the signer of a previous manifest is not in the trust list"));
+        Color=Identity_IsInvalid?GUI_Colors::Error():GUI_Colors::Warning();
     }
     else if (Status.compare(0, 7, "Invalid")==0)
     {
@@ -630,8 +635,11 @@ QLabel* GUI_Main_xxxx_C2PADialog::Build_StatusBanner ()
         Text=QString(QChar(0x2139))+" "+tr("C2PA manifest present (not verified)");
         Color=GUI_Colors::Info();
     }
+    if (!Identity.isEmpty())
+        Text+=" ("+Identity+")";
 
     QLabel* Banner=new QLabel(Text);
+    Banner->setWordWrap(true);
     Banner->setStyleSheet("font-size: 13pt; font-weight: bold; color: "+Color+";");
 
     return Banner;
@@ -691,7 +699,7 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_ValidationResults (json_value_s* Valida
 }
 
 //---------------------------------------------------------------------------
-QWidget* GUI_Main_xxxx_C2PADialog::Build_Manifest (json_value_s* ManifestValue, int Index, int Count)
+QWidget* GUI_Main_xxxx_C2PADialog::Build_Manifest (json_value_s* ManifestValue, int Index, int Count, const QMap<QString, QString> &Identities)
 {
     QGroupBox* Group=new QGroupBox(Count>1?tr("Manifest %1 of %2").arg(Index).arg(Count):tr("Manifest"));
     QVBoxLayout* Layout=new QVBoxLayout(Group);
@@ -767,6 +775,14 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Manifest (json_value_s* ManifestValue, 
     if (!NotBefore.isEmpty() || !NotAfter.isEmpty())
         Form->addRow(tr("Certificate validity:"), new QLabel(NotBefore+" - "+NotAfter));
 
+    QString Identity=Identities.value(Label);
+    if (!Identity.isEmpty())
+    {
+        QLabel* IdentityWidget=new QLabel(Identity);
+        IdentityWidget->setTextFormat(Qt::PlainText);
+        Form->addRow(tr("Identity:"), IdentityWidget);
+    }
+
     Layout->addLayout(Form);
 
     json_value_s* ValidationResults=Json_Object_Find(ManifestValue, "validationResults");
@@ -839,9 +855,18 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Summary ()
         return Widget;
     }
 
+    //Identities are in the history, with their validation status
+    const vector<string> Names=C2PA_History_Names();
+    const size_t Names_ID=std::find(Names.begin(), Names.end(), "ManifestID")-Names.begin();
+    const size_t Names_Identity=std::find(Names.begin(), Names.end(), "Identity")-Names.begin();
+    const vector<vector<string> > History=C2PA_History(Manifest, Status);
+    QMap<QString, QString> Identities;
+    for (size_t Pos=0; Pos<History.size(); Pos++)
+        Identities[QString::fromUtf8(History[Pos][Names_ID].c_str())]=QString::fromUtf8(History[Pos][Names_Identity].c_str());
+
     QList<json_value_s*> Manifests=Json_Members(Json_Object_Find(Root, "manifests"));
     for (int Pos=0; Pos<Manifests.count(); Pos++)
-        Layout->addWidget(Build_Manifest(Manifests[Pos], Pos+1, Manifests.count()));
+        Layout->addWidget(Build_Manifest(Manifests[Pos], Pos+1, Manifests.count(), Identities));
 
     json_value_s* Generator=Json_Object_Find(Root, "jsonGenerator");
     QString GeneratorText=(Json_String(Json_Object_Find(Generator, "name"))+" "+Json_String(Json_Object_Find(Generator, "version"))).trimmed();

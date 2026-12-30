@@ -91,7 +91,7 @@ for mode in key command sidecar ; do
 
     # timestamp authority in its trust list
     expect_success "${mode}/trusted" ${trust_list} ${tsa_trust_list} --out-C2PA-history --out-C2PA-json "${testfile}"
-    contains ",Signer (BWF MetaEdit tests),20[^,]*Z,Trusted," "${cmd_stdout}" || error "${test}/${mode}" "no signature date in the history: ${cmd_stdout}"
+    contains ",Signer (BWF MetaEdit tests),,20[^,]*Z,Trusted," "${cmd_stdout}" || error "${test}/${mode}" "no signature date in the history: ${cmd_stdout}"
     expect_code "${mode}/trusted" "${testfile}" "signingCredential.trusted"
     expect_code "${mode}/trusted" "${testfile}" "timeStamp.trusted"
 
@@ -124,7 +124,7 @@ run_bwfmetaedit ${certificate} --C2PA-Sign-TA-URL= --C2PA-Sign-Key="${test}/sign
 [ ! -e "${test}/request.txt" ] || error "${test}/remote" "request to a host which is in the content of the file"
 
 # not a list of certificates
-for option in --C2PA-Trust-List --C2PA-TSA-Trust-List --C2PA-User-Anchors ; do
+for option in --C2PA-Trust-List --C2PA-TSA-Trust-List --C2PA-Identity-Trust-List --C2PA-User-Anchors ; do
     expect_failure "invalid" ${option}="${test}/manifest.json" --C2PA-Verify "${testfile}"
     expect_stderr "invalid" "Unable to read certificates in PEM format"
 done

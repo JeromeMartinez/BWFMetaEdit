@@ -623,30 +623,34 @@ static string C2PA_TrustList_Get(const string& List, const char* const (&Default
 }
 
 //---------------------------------------------------------------------------
-//Trust anchors in the library settings. Kind: "manifest" (signers) or "tsa" (timestamp authorities)
+//Trust anchors in the library settings. Kind: "manifest" (signers), "tsa" (timestamp authorities) or "cawg" (identities)
 static string C2PA_TrustAnchors(const char* Kind, const string& Anchors, const string& URI=string())
 {
     return string("{\"trust_kind\":\"")+Kind+"\","+(URI.empty()?string():"\"trust_uri\":\""+URI+"\",")+"\"trust_anchors\":\""+Json_EscapeString(Anchors)+"\"}";
 }
 
 //---------------------------------------------------------------------------
-//Content of the "trust" object of the library settings
+//Fields of the library settings about trust
 static string C2PA_TrustSettings(Riff_Handler* Handler, C2paSettings* Settings)
 {
     const string Signers=C2PA_TrustList_Get(Handler->C2PA_TrustList, C2PA_TrustList_Default);
     const string TSA=C2PA_TrustList_Get(Handler->C2PA_TSATrustList, C2PA_TSATrustList_Default);
     const string& User=Handler->C2PA_UserAnchors;
+    const string Identities=Handler->C2PA_IdentityTrustList+User;
 
-    //There is only one list for both kinds before c2pa-rs 0.91.0. Unknown fields are ignored, so an invalid value is accepted only by these versions
+    //There is only one list for signers and timestamp authorities before c2pa-rs 0.91.0. Unknown fields are ignored, so an invalid value is accepted only by these versions
     if (c2pa_settings_update_from_string(Settings, "{\"trust\":{\"anchors\":0}}", "json")==0)
-        return "\"trust_anchors\":\""+Json_EscapeString(Signers+TSA)+'"'+(User.empty()?string():",\"user_anchors\":\""+Json_EscapeString(User)+'"');
+        return "\"trust\":{\"trust_anchors\":\""+Json_EscapeString(Signers+TSA)+'"'+(User.empty()?string():",\"user_anchors\":\""+Json_EscapeString(User)+'"')+'}'
+              +(Identities.empty()?string():",\"cawg_trust\":{\"trust_anchors\":\""+Json_EscapeString(Identities)+"\"}");
 
     const string URI="https://raw.githubusercontent.com/c2pa-org/conformance-public/main/trust-list/";
     string Anchors=C2PA_TrustAnchors("manifest", Signers, Handler->C2PA_TrustList.empty()?URI+"C2PA-TRUST-LIST.pem":string())
                   +','+C2PA_TrustAnchors("tsa", TSA, Handler->C2PA_TSATrustList.empty()?URI+"C2PA-TSA-TRUST-LIST.pem":string());
     if (!User.empty())
         Anchors+=','+C2PA_TrustAnchors("manifest", User)+','+C2PA_TrustAnchors("tsa", User);
-    return "\"anchors\":["+Anchors+']';
+    if (!Identities.empty())
+        Anchors+=','+C2PA_TrustAnchors("cawg", Identities);
+    return "\"trust\":{\"anchors\":["+Anchors+"]}";
 }
 
 //---------------------------------------------------------------------------
@@ -683,7 +687,7 @@ static C2paContext* C2PA_ContextNew(Riff_Handler* Handler, const string& Created
     C2paSettings* Settings=c2pa_settings_new();
     if (Settings)
     {
-        string SettingsJson="{\"core\":{\"allowed_network_hosts\":["+C2PA_AllowedHosts(Handler->C2PA_SignTA_URL)+"]},\"trust\":{"+C2PA_TrustSettings(Handler, Settings)+'}';
+        string SettingsJson="{\"core\":{\"allowed_network_hosts\":["+C2PA_AllowedHosts(Handler->C2PA_SignTA_URL)+"]},"+C2PA_TrustSettings(Handler, Settings);
         if (!CreatedLabels.empty())
             SettingsJson+=",\"builder\":{\"created_assertion_labels\":["+CreatedLabels+"]}";
         SettingsJson+='}';
@@ -934,6 +938,14 @@ static bool C2PA_LabelIs(const json_string_s* Label, const char* Name)
 }
 
 //---------------------------------------------------------------------------
+//Results about the identity of a person or of an organization (CAWG), the validity of the manifest does not depend on them.
+//Before c2pa-rs 0.91.0, they have the same codes as the ones about the signer of the manifest
+static bool C2PA_IsIdentity(const string& Code, json_value_s* HashedUri)
+{
+    return !Code.compare(0, 5, "cawg.") || (!C2PA_Label(HashedUri).compare(0, 13, "cawg.identity") && Code.compare(0, 10, "assertion."));
+}
+
+//---------------------------------------------------------------------------
 //Manifest of an ingredient, empty if this assertion is not an ingredient or if this ingredient has no manifest
 static string C2PA_IngredientManifest(json_object_element_s* Assertion)
 {
@@ -969,6 +981,85 @@ static map<string, size_t> C2PA_Uses(const c2pa_manifests& Manifests, const stri
 }
 
 //---------------------------------------------------------------------------
+//Results about the identities, by manifest. All of them are in the results of the active manifest, also the ones about the
+//previous manifests, and their URL does not say which one it is if there are several identities in a manifest, so they are counted
+struct c2pa_identities
+{
+    struct results
+    {
+        size_t Certificate; //Trusted or not
+        size_t Certificate_IsTrusted;
+        size_t Signature_IsValid;
+        bool IsInvalid; //What is signed does not correspond to the manifest
+        bool IsFailure;
+
+        results() : Certificate(0), Certificate_IsTrusted(0), Signature_IsValid(0), IsInvalid(false), IsFailure(false) {}
+    };
+    map<string, results> Manifests; //By label of the manifest
+    bool IsDone;
+
+    c2pa_identities() : IsDone(false) {}
+
+    void Add(json_value_s* Results, bool IsFailure)
+    {
+        for (json_array_element_s* Item=Json_FirstItem(Results); Item; Item=Item->next)
+        {
+            IsDone=true;
+            string Code=Json_Text(Json_Find(Item->value, "code"));
+            if (!C2PA_IsIdentity(Code, Item->value))
+                continue;
+            results& Manifest=Manifests[C2PA_ManifestLabel(Item->value)];
+            if (IsFailure)
+            {
+                Manifest.IsFailure=true;
+                if (!Code.compare(0, 14, "cawg.identity.") && Code!="cawg.identity.sig_type.unknown")
+                    Manifest.IsInvalid=true;
+            }
+            if (Code=="signingCredential.trusted" || Code=="cawg.x509.credential.trusted")
+            {
+                Manifest.Certificate++;
+                Manifest.Certificate_IsTrusted++;
+            }
+            else if (Code=="signingCredential.untrusted" || Code=="cawg.x509.credential.untrusted")
+                Manifest.Certificate++;
+            else if (Code=="cawg.identity.well-formed" && !IsFailure)
+                Manifest.Signature_IsValid++;
+        }
+    }
+
+    void AddAll(json_value_s* Results)
+    {
+        Add(Json_Find(Results, "success"), false);
+        Add(Json_Find(Results, "failure"), true);
+    }
+
+    //Issue with at least one of the identities of a manifest, NULL if there is no issue. Before c2pa-rs 0.91.0, there is no
+    //failure if a signature is not valid, and its certificate is trusted, so the result about each signature is mandatory
+    const char* Issue(const string& Manifest, json_value_s* Assertions, size_t Uses) const
+    {
+        size_t Count=0, Count_X509=0;
+        for (json_object_element_s* Assertion=Json_First(Assertions); Assertion; Assertion=Assertion->next)
+            if (C2PA_LabelIs(Assertion->name, "cawg.identity"))
+            {
+                Count++;
+                if (Json_Text(Json_Find(Json_Find(Assertion->value, "signer_payload"), "sig_type"))=="cawg.x509.cose")
+                    Count_X509++;
+            }
+        if (!Count)
+            return NULL;
+        if (!IsDone)
+            return "not verified";
+        map<string, results>::const_iterator Item=Manifests.find(Manifest);
+        results Results=Item==Manifests.end()?results():Item->second;
+        if (Results.IsInvalid || Results.Signature_IsValid<Count_X509 || Results.Signature_IsValid<Results.Certificate)
+            return "not valid";
+        if (Item==Manifests.end() || (Count>1 && Uses>1)) //In the second case, the results may be counted several times
+            return "not verified";
+        return Results.Certificate_IsTrusted<Count || Results.IsFailure?"not trusted":NULL;
+    }
+};
+
+//---------------------------------------------------------------------------
 //For the results recorded in an ingredient assertion, the list where they are is not used: nobody verifies it, and there is only one
 //list before version 3. As in the library, an unknown code is a failure
 static bool C2PA_IsFailure(const string& Code)
@@ -976,7 +1067,7 @@ static bool C2PA_IsFailure(const string& Code)
     static const char* const Names[]=
     {
         ".match", ".validated", ".trusted", ".insideValidity", ".notRevoked", ".accessible", ".additionalExclusionsPresent",
-        ".deprecated", ".unknownProvenance", ".unreferenced", ".ocsp.skipped", ".ocsp.inaccessible", ".ocsp.unknown", ".well-formed",
+        ".deprecated", ".unknownProvenance", ".unreferenced", ".ocsp.skipped", ".ocsp.inaccessible", ".ocsp.unknown",
     };
 
     if (!Code.compare(0, 10, "timeStamp.") || !Code.compare(0, 14, "timeOfSigning."))
@@ -1002,11 +1093,12 @@ struct c2pa_status
     string Source;          //Label of the manifest where it is recorded, empty if it is from the library
     bool IsKnown;           //By the signer of the manifest where it is recorded
     bool IsFailure;
+    bool IsIdentity;
 
     //Manifest_Default: if the URL is relative or does not say where it is
     c2pa_status(json_value_s* Status, bool IsFailure_, const c2pa_manifests& Manifests, const string& Manifest_Default, const string& Source_)
         : Code(Json_Text(Json_Find(Status, "code"))), Url(Json_Text(Json_Find(Status, "url"))), Explanation(Json_Text(Json_Find(Status, "explanation"))),
-          Manifest(C2PA_ManifestLabel(Status)), Source(Source_), IsKnown(false), IsFailure(IsFailure_)
+          Manifest(C2PA_ManifestLabel(Status)), Source(Source_), IsKnown(false), IsFailure(IsFailure_), IsIdentity(C2PA_IsIdentity(Code, Status))
     {
         if (Manifest.empty() && Manifests.count(Url))
             Manifest=Url;
@@ -1100,14 +1192,18 @@ struct c2pa_validation
     bool Manifest_IsInvalid; //Else the only failure is about the content of the file, it was modified after the signature
     bool IsTrusted;
     bool IsUntrusted; //Not always the opposite, there may be no result about it, or different results at different dates
+    bool Signature_IsValid;
+    bool Signature_IsInsideValidity;
     bool TimeStamp_IsTrusted;
     bool TimeStamp_IsUntrusted;
 
-    c2pa_validation() : IsDone(false), IsInvalid(false), Manifest_IsInvalid(false), IsTrusted(false), IsUntrusted(false), TimeStamp_IsTrusted(false), TimeStamp_IsUntrusted(false) {}
+    c2pa_validation() : IsDone(false), IsInvalid(false), Manifest_IsInvalid(false), IsTrusted(false), IsUntrusted(false), Signature_IsValid(false), Signature_IsInsideValidity(false), TimeStamp_IsTrusted(false), TimeStamp_IsUntrusted(false) {}
 
     void Add(const c2pa_status& Status)
     {
         const string& Code=Status.Code;
+        if (Status.IsIdentity)
+            return;
         if (!Code.compare(0, 10, "timeStamp."))
         {
             TimeStamp_IsTrusted|=Code=="timeStamp.trusted";
@@ -1123,7 +1219,9 @@ struct c2pa_validation
             Manifest_IsInvalid|=Code.find("Hash.mismatch")==string::npos; //The name of the hash depends on the format, e.g. assertion.dataHash.mismatch
         }
         else if (Code=="claimSignature.validated")
-            IsDone=true;
+            Signature_IsValid=IsDone=true;
+        else if (Code=="claimSignature.insideValidity")
+            Signature_IsInsideValidity=true;
     }
 
     void Add(const c2pa_statuses& Statuses)
@@ -1138,6 +1236,8 @@ struct c2pa_validation
         IsDone|=Recent.IsDone;
         IsInvalid|=Recent.IsInvalid;
         Manifest_IsInvalid|=Recent.Manifest_IsInvalid;
+        Signature_IsValid|=Recent.Signature_IsValid;
+        Signature_IsInsideValidity|=Recent.Signature_IsInsideValidity;
         if (Recent.IsTrusted || Recent.IsUntrusted)
         {
             IsTrusted=Recent.IsTrusted;
@@ -1161,10 +1261,13 @@ struct c2pa_validation
 };
 
 //---------------------------------------------------------------------------
-static void C2PA_StatusMessages(json_value_s* Results, vector<string>& Messages)
+static void C2PA_StatusMessages(json_value_s* Results, vector<string>& Messages, vector<string>& Messages_Identity)
 {
     for (json_array_element_s* Item=Json_FirstItem(Results); Item; Item=Item->next)
-        Messages.push_back(c2pa_status(Item->value, false, c2pa_manifests(), string(), string()).Message());
+    {
+        c2pa_status Status(Item->value, false, c2pa_manifests(), string(), string());
+        (Status.IsIdentity?Messages_Identity:Messages).push_back(Status.Message());
+    }
 }
 
 //---------------------------------------------------------------------------
@@ -1177,11 +1280,14 @@ static bool C2PA_ValidationResults(Riff_Handler* Handler, Riff_Base::global* Glo
     string& Details=Global->C2PA->stateDetails;
     vector<string>& Errors=Global->C2PA->validationErrors;
     vector<string>& Warnings=Global->C2PA->validationWarnings;
+    vector<string>& Errors_Identity=Handler->C2PA_IdentityTrustList.empty()?Warnings:Errors; //Without list, we can not say that there is a problem
 
     json_value_s* Results=Json_Find(Document.Root, "validation_results");
     json_value_s* Active=Json_Find(Results, "activeManifest");
-    C2PA_StatusMessages(Json_Find(Active, "failure"), Errors);
-    C2PA_StatusMessages(Json_Find(Active, "informational"), Warnings);
+    C2PA_StatusMessages(Json_Find(Active, "failure"), Errors, Errors_Identity);
+    C2PA_StatusMessages(Json_Find(Active, "informational"), Warnings, Warnings);
+    c2pa_identities Identities;
+    Identities.AddAll(Active);
 
     string Active_Label=Json_Text(Json_Find(Document.Root, "active_manifest"));
     c2pa_manifests Manifests;
@@ -1198,8 +1304,9 @@ static bool C2PA_ValidationResults(Riff_Handler* Handler, Riff_Base::global* Glo
     for (json_array_element_s* Item=Json_FirstItem(Json_Find(Results, "ingredientDeltas")); Item; Item=Item->next)
     {
         json_value_s* Deltas=Json_Find(Item->value, "validationDeltas");
-        C2PA_StatusMessages(Json_Find(Deltas, "failure"), Errors);
+        C2PA_StatusMessages(Json_Find(Deltas, "failure"), Errors, Errors_Identity);
         C2PA_Statuses(Statuses, Deltas, Manifests, string());
+        Identities.AddAll(Deltas);
     }
     c2pa_validation Previous; //Previous manifests, only what is different from their validation when they were used
     Previous.Add(Statuses);
@@ -1220,7 +1327,7 @@ static bool C2PA_ValidationResults(Riff_Handler* Handler, Riff_Base::global* Glo
         for (size_t Pos=0; Pos<Statuses.size(); Pos++)
         {
             const c2pa_status& Status=Statuses[Pos];
-            if (Status.Source.empty() || Status.IsKnown!=(bool)IsKnown || !Status.IsFailure
+            if (Status.Source.empty() || Status.IsKnown!=(bool)IsKnown || !Status.IsFailure || Status.IsIdentity
              || (Status.Manifest_IsInUrl && !Uses.count(Status.Manifest)) || !Failures.insert(Status.Key()).second)
                 continue;
             if (!IsKnown)
@@ -1232,13 +1339,44 @@ static bool C2PA_ValidationResults(Riff_Handler* Handler, Riff_Base::global* Glo
                 Warnings.push_back("known by the signer of the manifest "+Status.Source+", "+Status.Message());
         }
 
+    //The status from the library also depends on the identities (all failures or only some of them, depending on its version)
     State=Json_Text(Json_Find(Document.Root, "validation_state"));
+    if (!Identities.Manifests.empty() && State!="Trusted" && Validation.Signature_IsValid && Validation.Signature_IsInsideValidity && !Validation.IsInvalid)
+        State=Validation.IsTrusted?"Trusted":"Valid";
     if (!State.empty() && Previous.IsInvalid)
         State="Invalid";
     else if (State=="Trusted" && Previous.IsUntrusted)
         State="Valid";
     if (State=="Valid")
         Details=Validation.IsTrusted?"signer of a previous manifest not trusted":"signer not trusted";
+
+    //We do not say anything about the identities if the manifest is not valid
+    if (State=="Trusted" || State=="Valid")
+    {
+        vector<string> Labels(1, Active_Label);
+        for (map<string, size_t>::const_iterator Use=Uses.begin(); Use!=Uses.end(); ++Use)
+            if (Use->first!=Active_Label)
+                Labels.push_back(Use->first);
+        string Identity_Issue;
+        bool Identity_IsInvalid=false;
+        for (size_t Pos=0; Pos<Labels.size(); Pos++)
+        {
+            const char* Issue=Identities.Issue(Labels[Pos], Manifests[Labels[Pos]], Uses[Labels[Pos]]);
+            if (!Issue)
+                continue;
+            bool IsInvalid=!strcmp(Issue, "not valid");
+            string Where="cawg.identity"+(Pos?" of the previous manifest "+Labels[Pos]:string());
+            if (IsInvalid)
+                Errors.push_back("the signature of an identity ("+Where+") is not valid");
+            else if (!strcmp(Issue, "not verified"))
+                Errors_Identity.push_back("unable to verify an identity ("+Where+")");
+            if (Identity_Issue.empty() || (IsInvalid && !Identity_IsInvalid))
+                Identity_Issue=string("identity ")+(Pos?"of a previous manifest ":"")+Issue;
+            Identity_IsInvalid|=IsInvalid;
+        }
+        if (!Identity_Issue.empty())
+            Details+=(Details.empty()?"":", ")+Identity_Issue;
+    }
     if (State=="Invalid" && Errors.empty()) //Should not happen, but it must not be handled as a success
         Errors.push_back("the C2PA library does not provide the reason");
 
@@ -1270,6 +1408,7 @@ enum history_name
     History_AllActionsIncluded,
     History_ClaimGenerator,
     History_Signer,
+    History_Identity,           //Persons or organizations which confirm the content of the manifest
     History_SignatureDate,      //From the timestamp authority
     History_Status,             //Of the manifest
     History_ManifestID,
@@ -1292,6 +1431,7 @@ static const char* const History_Names[History_Max]=
     "AllActionsIncluded",
     "ClaimGenerator",
     "Signer",
+    "Identity",
     "SignatureDate",
     "Status",
     "ManifestID",
@@ -1375,7 +1515,32 @@ static string C2PA_History_Signer(json_value_s* Signature)
     string Organization=Json_Text(Json_Find(Subject, "O"));
     if (ToReturn.empty())
         return Organization;
-    return Organization.empty()?ToReturn:(ToReturn+" ("+Organization+')');
+    return (Organization.empty() || Organization==ToReturn)?ToReturn:(ToReturn+" ("+Organization+')');
+}
+
+//---------------------------------------------------------------------------
+static string C2PA_History_Identity(json_value_s* Identity)
+{
+    json_value_s* Signature=Json_Find(Identity, "signature");
+    string ToReturn=C2PA_History_Signer(Signature);
+    for (json_array_element_s* Item=Json_FirstItem(Json_Find(Signature, "verifiedIdentities")); Item; Item=Item->next) //Without certificate, e.g. accounts of social media
+    {
+        string Name=Json_Text(Json_Find(Item->value, "username"));
+        if (Name.empty())
+            Name=Json_Text(Json_Find(Item->value, "name"));
+        string Provider=Json_Text(Json_Find(Json_Find(Item->value, "provider"), "name"));
+        if (!Provider.empty())
+            C2PA_History_Append(Name, '('+Provider+')', " ");
+        C2PA_History_Append(ToReturn, Name, ", ");
+    }
+    if (ToReturn.empty())
+        ToReturn="Unknown";
+    for (json_array_element_s* Item=Json_FirstItem(Json_Find(Json_Find(Identity, "signer_payload"), "role")); Item; Item=Item->next)
+    {
+        string Role=Json_Text(Item->value);
+        C2PA_History_Append(ToReturn, Role.substr(Role.compare(0, 5, "cawg.")?0:5), ", ");
+    }
+    return ToReturn;
 }
 
 //---------------------------------------------------------------------------
@@ -1409,9 +1574,11 @@ vector<vector<string> > C2PA_History(const string& Manifests, const string& Stat
 
     //Validation when the manifests were used, then the last one, which has only the differences
     c2pa_statuses Statuses;
+    c2pa_identities Identities;
     for (size_t Pos=0; Pos<List.size(); Pos++)
     {
         json_value_s* Results=Json_Find(List[Pos], "validationResults");
+        Identities.AddAll(Results);
         C2PA_Statuses(Statuses, Results, Store, Json_Text(Json_Find(List[Pos], "label")));
         for (json_array_element_s* Item=Json_FirstItem(Json_Find(List[Pos], "ingredientDeltas")); Item; Item=Item->next)
             C2PA_Statuses(Statuses, Json_Find(Item->value, "validationDeltas"), Store, string());
@@ -1458,6 +1625,16 @@ vector<vector<string> > C2PA_History(const string& Manifests, const string& Stat
             Gathered[C2PA_Label(Assertion->value)]=true;
 
         json_value_s* Assertions=Json_Find(Manifest, "assertions");
+        size_t Identity_Count=0;
+        for (json_object_element_s* Assertion=Json_First(Assertions); Assertion; Assertion=Assertion->next)
+            if (C2PA_LabelIs(Assertion->name, "cawg.identity"))
+            {
+                C2PA_History_Append(Item[History_Identity], C2PA_History_Identity(Assertion->value), "; ");
+                Identity_Count++;
+            }
+        if (const char* Issue=Identities.Issue(Label, Assertions, Uses[Label]))
+            Item[History_Identity]+=string(Identity_Count>1?" (at least one is ":" (")+Issue+')';
+
         bool HasAction=false;
         for (json_object_element_s* Assertion=Json_First(Assertions); Assertion; Assertion=Assertion->next)
         {

@@ -208,6 +208,7 @@ int Parse(Core &C, string &Argument)
     OPTION("--c2pa-user-anchors=",                          C2PA_UserAnchors)
     OPTION("--c2pa-trust-list=",                            C2PA_TrustList)
     OPTION("--c2pa-tsa-trust-list=",                        C2PA_TSATrustList)
+    OPTION("--c2pa-identity-trust-list=",                   C2PA_IdentityTrustList)
     OPTION("--c2pa-sign-metadata",                          C2PA_Sign_Metadata)
     OPTION("--c2pa-sign-sidecar",                           C2PA_Sign_Sidecar)
     OPTION("--c2pa-sign-parent=",                           C2PA_Sign_Parent)
@@ -1302,6 +1303,16 @@ CL_OPTION(C2PA_TSATrustList)
 
     //Form : --c2pa-tsa-trust-list=(FileName), may be used several times
     return ReadCertificates(string().assign(Argument, 22, std::string::npos), C.C2PA_TSATrustList)?-2:1;
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_IdentityTrustList)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --c2pa-identity-trust-list=(FileName), may be used several times
+    return ReadCertificates(string().assign(Argument, 27, std::string::npos), C.C2PA_IdentityTrustList)?-2:1;
 }
 
 //---------------------------------------------------------------------------
