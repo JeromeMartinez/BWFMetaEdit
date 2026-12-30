@@ -131,6 +131,20 @@ static QString Json_CommonName (json_value_s* Value)
 }
 
 //***************************************************************************
+// Content helpers
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+//Text from a file, never handled as HTML
+static QLabel* Value_Label (const QString &Value)
+{
+    QLabel* Label=new QLabel(Value);
+    Label->setTextFormat(Qt::PlainText);
+    Label->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    return Label;
+}
+
+//***************************************************************************
 // Constructor/Destructor
 //***************************************************************************
 
@@ -661,7 +675,7 @@ QLabel* GUI_Main_xxxx_C2PADialog::Build_ValidationItem (json_value_s* Item, cons
     Label->setWordWrap(true);
     Label->setText(Text);
     if (!Url.isEmpty())
-        Label->setToolTip(Url);
+        Label->setToolTip(QString("<qt>%1</qt>").arg(Url.toHtmlEscaped()));
 
     return Label;
 }
@@ -690,7 +704,7 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_ValidationResults (json_value_s* Valida
     QString ValidationTime=Json_String(Json_Object_Find(ValidationResults, "validationTime"));
     if (!SpecVersion.isEmpty() || !ValidationTime.isEmpty())
     {
-        QLabel* Footer=new QLabel(tr("C2PA spec %1, validated %2").arg(SpecVersion, ValidationTime));
+        QLabel* Footer=Value_Label(tr("C2PA spec %1, validated %2").arg(SpecVersion, ValidationTime));
         Footer->setStyleSheet("color: "+GUI_Colors::Neutral()+";");
         Layout->addWidget(Footer);
     }
@@ -712,30 +726,22 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Manifest (json_value_s* ManifestValue, 
 
     QString Title=Json_String(Json_Object_Find(Claim, "dc:title"));
     if (!Title.isEmpty())
-        Form->addRow(tr("Title:"), new QLabel(Title));
+        Form->addRow(tr("Title:"), Value_Label(Title));
 
     QString Label=Json_String(Json_Object_Find(ManifestValue, "label"));
     if (!Label.isEmpty())
-    {
-        QLabel* LabelWidget=new QLabel(Label);
-        LabelWidget->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        Form->addRow(tr("Manifest ID:"), LabelWidget);
-    }
+        Form->addRow(tr("Manifest ID:"), Value_Label(Label));
 
     QString InstanceID=Json_String(Json_Object_Find(Claim, "instanceID"));
     if (!InstanceID.isEmpty())
-    {
-        QLabel* InstanceIDWidget=new QLabel(InstanceID);
-        InstanceIDWidget->setTextInteractionFlags(Qt::TextSelectableByMouse);
-        Form->addRow(tr("Instance ID:"), InstanceIDWidget);
-    }
+        Form->addRow(tr("Instance ID:"), Value_Label(InstanceID));
 
     json_value_s* GeneratorInfo=Json_Object_Find(Claim, "claim_generator_info");
     if (GeneratorInfo && GeneratorInfo->type==json_type_array) //Version 1
         GeneratorInfo=Json_Members(GeneratorInfo).value(0);
     QString Generator=(Json_String(Json_Object_Find(GeneratorInfo, "name"))+" "+Json_String(Json_Object_Find(GeneratorInfo, "version"))).trimmed();
     if (!Generator.isEmpty())
-        Form->addRow(tr("Claim generator:"), new QLabel(Generator));
+        Form->addRow(tr("Claim generator:"), Value_Label(Generator));
 
     json_value_s* Assertions=Json_Object_Find(ManifestValue, "assertions");
     json_value_s* ActionsAssertion=Json_Object_Find(Assertions, "c2pa.actions.v2");
@@ -752,36 +758,32 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Manifest (json_value_s* ManifestValue, 
                 ActionNames.append(ActionName);
         }
         if (!ActionNames.isEmpty())
-            Form->addRow(tr("Actions:"), new QLabel(ActionNames.join(", ")));
+            Form->addRow(tr("Actions:"), Value_Label(ActionNames.join(", ")));
     }
 
     json_value_s* Signature=Json_Object_Find(ManifestValue, "signature");
     QString Algorithm=Json_String(Json_Object_Find(Signature, "algorithm"));
     if (!Algorithm.isEmpty())
-        Form->addRow(tr("Signature algorithm:"), new QLabel(Algorithm.toUpper()));
+        Form->addRow(tr("Signature algorithm:"), Value_Label(Algorithm.toUpper()));
 
     json_value_s* CertificateInfo=Json_Object_Find(Signature, "certificateInfo");
     QString Subject=Json_CommonName(Json_Object_Find(CertificateInfo, "subject"));
     if (!Subject.isEmpty())
-        Form->addRow(tr("Signed by:"), new QLabel(Subject));
+        Form->addRow(tr("Signed by:"), Value_Label(Subject));
 
     QString Issuer=Json_CommonName(Json_Object_Find(CertificateInfo, "issuer"));
     if (!Issuer.isEmpty())
-        Form->addRow(tr("Issued by:"), new QLabel(Issuer));
+        Form->addRow(tr("Issued by:"), Value_Label(Issuer));
 
     json_value_s* Validity=Json_Object_Find(CertificateInfo, "validity");
     QString NotBefore=Json_String(Json_Object_Find(Validity, "notBefore"));
     QString NotAfter=Json_String(Json_Object_Find(Validity, "notAfter"));
     if (!NotBefore.isEmpty() || !NotAfter.isEmpty())
-        Form->addRow(tr("Certificate validity:"), new QLabel(NotBefore+" - "+NotAfter));
+        Form->addRow(tr("Certificate validity:"), Value_Label(NotBefore+" - "+NotAfter));
 
     QString Identity=Identities.value(Label);
     if (!Identity.isEmpty())
-    {
-        QLabel* IdentityWidget=new QLabel(Identity);
-        IdentityWidget->setTextFormat(Qt::PlainText);
-        Form->addRow(tr("Identity:"), IdentityWidget);
-    }
+        Form->addRow(tr("Identity:"), Value_Label(Identity));
 
     Layout->addLayout(Form);
 
@@ -825,9 +827,7 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Summary ()
     Layout->addWidget(Build_StatusBanner());
     if (!ExternalName.empty())
     {
-        QLabel* External=new QLabel(tr("The manifest is in a separate file: %1").arg(QFileInfo(QString::fromUtf8(ExternalName.c_str())).fileName()));
-        External->setTextFormat(Qt::PlainText);
-        Layout->addWidget(External);
+        Layout->addWidget(Value_Label(tr("The manifest is in a separate file: %1").arg(QFileInfo(QString::fromUtf8(ExternalName.c_str())).fileName())));
     }
 
     PendingBanner=new QLabel();
@@ -872,7 +872,7 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Summary ()
     QString GeneratorText=(Json_String(Json_Object_Find(Generator, "name"))+" "+Json_String(Json_Object_Find(Generator, "version"))).trimmed();
     if (!GeneratorText.isEmpty())
     {
-        QLabel* Footer=new QLabel(tr("Generated by %1").arg(GeneratorText));
+        QLabel* Footer=Value_Label(tr("Generated by %1").arg(GeneratorText));
         Footer->setStyleSheet("color: "+GUI_Colors::Neutral()+"; font-style: italic;");
         Layout->addWidget(Footer);
     }
