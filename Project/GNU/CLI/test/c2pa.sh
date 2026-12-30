@@ -203,6 +203,12 @@ run_bwfmetaedit ${history_sign} --IART="other" "${test}/damaged2.wav"
 check_failure || error "${test}/history/damaged" "signing succeeded"
 cmp -s "${test}/damaged.wav" "${test}/damaged2.wav" || error "${test}/history/damaged" "file modified"
 
+# trust list replacing the built-in one
+run_bwfmetaedit --C2PA-Verify --C2PA-Trust-List="${test}/ca.pem" --out-tech "${signed}"
+expect_status "trust-list" "Trusted"
+run_bwfmetaedit --C2PA-Trust-List="${test}/missing.pem" "${signed}"
+check_failure || error "${test}/trust-list" "missing file accepted"
+
 # signing error, the file must not be changed
 cp "${test}/original.wav" "${test}/badkey.wav"
 for key in ca.pem ca.key ; do # not a key, key of another certificate

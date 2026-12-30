@@ -152,6 +152,7 @@ public:
     string          C2PA_SignAlgorithm;
     string          C2PA_SignTA_URL;
     string          C2PA_UserAnchors;
+    string          C2PA_TrustList; //Replaces the built-in trust list if not empty
     bool            C2PA_SignMetadata; //Add bext and INFO fields to the signed manifest
     #endif // defined(ENABLE_C2PA)
     unsigned short  Bext_DefaultVersion;

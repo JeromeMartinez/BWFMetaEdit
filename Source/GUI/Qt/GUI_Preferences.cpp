@@ -36,6 +36,7 @@
 #include <QLabel>
 #include <QCommonStyle>
 #include <QFileDialog>
+#include <QMessageBox>
 #include <QDoubleSpinBox>
 #include <QGroupBox>
 #include <QDesktopServices>
@@ -646,6 +647,11 @@ void GUI_Preferences::OnLoad()
     }
     else
         Main->C2PA_UserAnchors_Set(string());
+    C2PA_TrustList_Path->setText(Config("C2PA_TrustListPath").To_UTF8().c_str());
+    {
+        QByteArray Decoded=QByteArray::fromBase64(Config("C2PA_TrustListContent").To_UTF8().c_str());
+        Main->C2PA_TrustList_Set(string(Decoded.constData(), (size_t)Decoded.size()));
+    }
     #endif // defined(ENABLE_C2PA)
 }
 
@@ -828,6 +834,22 @@ void GUI_Preferences::OnSave()
         Content+=__T("C2PA_UserAnchorsContent");
         Content+=__T(" = ");
         Content+=Ztring().From_UTF8(QString(QByteArray(C->C2PA_UserAnchors.data(), (int)C->C2PA_UserAnchors.size()).toBase64()).toStdString());
+        Content+=EOL;
+        Prefs.Write(Content);
+    }
+    {
+        Ztring Content;
+        Content+=__T("C2PA_TrustListPath");
+        Content+=__T(" = ");
+        Content+=Ztring().From_UTF8(C2PA_TrustList_Path->text().toUtf8().data());
+        Content+=EOL;
+        Prefs.Write(Content);
+    }
+    {
+        Ztring Content;
+        Content+=__T("C2PA_TrustListContent");
+        Content+=__T(" = ");
+        Content+=Ztring().From_UTF8(QString(QByteArray(C->C2PA_TrustList.data(), (int)C->C2PA_TrustList.size()).toBase64()).toStdString());
         Content+=EOL;
         Prefs.Write(Content);
     }
@@ -1128,6 +1150,41 @@ void GUI_Preferences::OnC2PA_UserAnchors_BrowseClicked (bool)
     C2PA_UserAnchors_Path->setText(FileName);
     Main->C2PA_UserAnchors_Set(Content);
 }
+
+//---------------------------------------------------------------------------
+void GUI_Preferences::OnC2PA_TrustList_BrowseClicked (bool)
+{
+    //The official list is in several files (signers, timestamp authorities)
+    QStringList FileNames = QFileDialog::getOpenFileNames(this,
+                                                    tr("Open Files..."),
+                                                    C2PA_TrustList_Path->text().section("; ", 0, 0),
+                                                    "Certificate files (*.pem *.crt *.cer);;All files (*.*)");
+
+    if (FileNames.isEmpty())
+        return;
+
+    string Contents;
+    for (int Pos=0; Pos<FileNames.size(); Pos++)
+    {
+        string Content;
+        if (!C2PA_ReadWholeFile(FileNames[Pos].toUtf8().data(), Content) || Content.find("-----BEGIN CERTIFICATE-----")==string::npos)
+        {
+            QMessageBox::warning(this, tr("C2PA trust list"), tr("%1 is not a list of certificates in PEM format.").arg(FileNames[Pos]));
+            return;
+        }
+        Contents+=Content+'\n';
+    }
+
+    C2PA_TrustList_Path->setText(FileNames.join("; "));
+    Main->C2PA_TrustList_Set(Contents);
+}
+
+//---------------------------------------------------------------------------
+void GUI_Preferences::OnC2PA_TrustList_ResetClicked (bool)
+{
+    C2PA_TrustList_Path->setText(QString());
+    Main->C2PA_TrustList_Set(string());
+}
 #endif // defined(ENABLE_C2PA)
 
 //---------------------------------------------------------------------------
@@ -1403,6 +1460,18 @@ void GUI_Preferences::Create()
     C2PA_UserAnchors_Browse=new QPushButton(QCommonStyle().standardIcon(QStyle::SP_FileIcon), "Browse...");
     connect(C2PA_UserAnchors_Browse, SIGNAL(clicked(bool)), this, SLOT(OnC2PA_UserAnchors_BrowseClicked(bool)));
 
+    //C2PA - Trust list, for using a newer list than the built-in one
+    C2PA_TrustList_Path=new QLineEdit();
+    C2PA_TrustList_Path->setReadOnly(true);
+    C2PA_TrustList_Path->setPlaceholderText("Built-in list");
+    C2PA_TrustList_Browse=new QPushButton(QCommonStyle().standardIcon(QStyle::SP_FileIcon), "Browse...");
+    connect(C2PA_TrustList_Browse, SIGNAL(clicked(bool)), this, SLOT(OnC2PA_TrustList_BrowseClicked(bool)));
+    C2PA_TrustList_Reset=new QPushButton("Use built-in list");
+    connect(C2PA_TrustList_Reset, SIGNAL(clicked(bool)), this, SLOT(OnC2PA_TrustList_ResetClicked(bool)));
+    QLabel* C2PA_TrustList_Info=new QLabel("The latest official lists (signers and timestamp authorities, select both files) are at <a href=\"https://github.com/c2pa-org/conformance-public/tree/main/trust-list\">github.com/c2pa-org/conformance-public</a>.");
+    C2PA_TrustList_Info->setWordWrap(true);
+    C2PA_TrustList_Info->setOpenExternalLinks(true);
+
     QGridLayout* C2PA_SignCredentials_Layout=new QGridLayout();
     C2PA_SignCredentials_Layout->addWidget(new QLabel("Certificate file:"), 0, 0);
     C2PA_SignCredentials_Layout->addWidget(C2PA_SignCertificate_Path, 0, 1);
@@ -1417,6 +1486,11 @@ void GUI_Preferences::Create()
     C2PA_SignCredentials_Layout->addWidget(new QLabel("User anchors file (optional, for verification):"), 4, 0);
     C2PA_SignCredentials_Layout->addWidget(C2PA_UserAnchors_Path, 4, 1);
     C2PA_SignCredentials_Layout->addWidget(C2PA_UserAnchors_Browse, 4, 2);
+    C2PA_SignCredentials_Layout->addWidget(new QLabel("Trust list files (optional, for verification):"), 5, 0);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Path, 5, 1);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Browse, 5, 2);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Info, 6, 1);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Reset, 6, 2);
 
     QGroupBox* C2PA_SignCredentials=new QGroupBox("Signing certificate, private key and options");
     C2PA_SignCredentials->setLayout(C2PA_SignCredentials_Layout);
@@ -1437,6 +1511,8 @@ void GUI_Preferences::Create()
         C2PA_SignAlgorithm_Combo->setToolTip(Tip);
         C2PA_SignTA_URL_Edit->setToolTip(Tip);
         C2PA_UserAnchors_Browse->setToolTip(Tip);
+        C2PA_TrustList_Browse->setToolTip(Tip);
+        C2PA_TrustList_Reset->setToolTip(Tip);
     }
     #endif // defined(C2PA_DYNAMIC_LOADING)
     #endif // defined(ENABLE_C2PA)
@@ -1515,5 +1591,7 @@ void GUI_Preferences::LoadOriginalConfig()
     Main->C2PA_SignTA_URL_Set(string());
     C2PA_UserAnchors_Path->setText(QString());
     Main->C2PA_UserAnchors_Set(string());
+    C2PA_TrustList_Path->setText(QString());
+    Main->C2PA_TrustList_Set(string());
     #endif // defined(ENABLE_C2PA)
 }

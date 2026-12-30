@@ -2580,6 +2580,7 @@ void Core::Options_Update(handlers::iterator &Handler)
         Handler->second.Riff->C2PA_SignAlgorithm=C2PA_SignAlgorithm;
         Handler->second.Riff->C2PA_SignTA_URL=C2PA_SignTA_URL;
         Handler->second.Riff->C2PA_UserAnchors=C2PA_UserAnchors;
+        Handler->second.Riff->C2PA_TrustList=C2PA_TrustList;
         Handler->second.Riff->C2PA_SignMetadata=C2PA_SignMetadata;
         if (!C2PA_SignManifestJson.empty())
             Handler->second.Riff->C2PA_SignManifestJson=C2PA_SignManifestJson;

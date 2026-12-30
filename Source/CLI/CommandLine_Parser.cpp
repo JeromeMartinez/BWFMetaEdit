@@ -179,6 +179,7 @@ int Parse(Core &C, string &Argument)
     OPTION("--c2pa-sign-algorithm=",                        C2PA_Sign_Algorithm)
     OPTION("--c2pa-sign-ta-url=",                           C2PA_Sign_TA_URL)
     OPTION("--c2pa-user-anchors=",                          C2PA_UserAnchors)
+    OPTION("--c2pa-trust-list=",                            C2PA_TrustList)
     OPTION("--c2pa-sign-metadata",                          C2PA_Sign_Metadata)
     #endif // defined(ENABLE_C2PA)
     //Default
@@ -1225,6 +1226,31 @@ CL_OPTION(C2PA_UserAnchors)
         return 1;
     }
     C.C2PA_UserAnchors.assign(Content);
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_TrustList)
+{
+    #if defined(C2PA_DYNAMIC_LOADING)
+    if (!C2PA_Available())
+    {
+        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+        return 1;
+    }
+    #endif // defined(C2PA_DYNAMIC_LOADING)
+
+    //Form : --c2pa-trust-list=(FileName), may be used several times
+    string FileName=string().assign(Argument, 18, std::string::npos);
+
+    string Content;
+    if (!ReadWholeFile(FileName, Content) || Content.empty())
+    {
+        std::cerr<<"Unable to read the C2PA trust list: "<<FileName<<std::endl;
+        return 1;
+    }
+    C.C2PA_TrustList+=Content+'\n';
 
     return -2; //Continue
 }

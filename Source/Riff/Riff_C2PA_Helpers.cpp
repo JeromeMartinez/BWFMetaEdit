@@ -499,8 +499,11 @@ static void C2PA_ParseStatusArray(json_array_s* StatusArray, vector<string>& Mes
 }
 
 //---------------------------------------------------------------------------
-static C2paContext* C2PA_ContextNew(const string& UserAnchorsPem, const string& TrustAnchorsPem)
+static C2paContext* C2PA_ContextNew(Riff_Handler* Handler)
 {
+    const string& UserAnchorsPem=Handler->C2PA_UserAnchors;
+    const string TrustAnchorsPem=Handler->C2PA_TrustList.empty()?string(C2PA_TrustAnchors_Default):Handler->C2PA_TrustList;
+
     if (UserAnchorsPem.empty() && TrustAnchorsPem.empty())
         return c2pa_context_new();
 
@@ -561,7 +564,7 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
         return;
     }
 
-    C2paContext* Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors_Default);
+    C2paContext* Context=C2PA_ContextNew(Handler);
     if (!Context)
     {
         string Message="unable to configure the C2PA library: "+C2PA_LastError();
@@ -946,7 +949,7 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, boo
     if (Global->C2PA && Definition.HasOrigin)
         C2PA_Warning(Handler, Global, "C2PA signing, the history of the existing manifest is not kept because the signing manifest already declares the origin of the content");
 
-    Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors_Default);
+    Context=C2PA_ContextNew(Handler);
     if (Context)
         Signer=C2PA_SignerNew(Handler, Handler->C2PA_SignTA_URL);
     if (!Signer)
