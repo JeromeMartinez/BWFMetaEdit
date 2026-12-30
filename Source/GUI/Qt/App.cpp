@@ -8,6 +8,7 @@
 //+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++
 
 #include <QApplication>
+#include <QStyleHints>
 #ifdef __BORLANDC__
     #pragma hdrstop
 #endif
@@ -49,6 +50,7 @@ int main (int argc, char** argv)
     #endif // defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
 
     QApplication App(argc, argv);
+    App.styleHints()->setTabFocusBehavior(Qt::TabFocusAllControls); // Default on macOS is only text fields and lists, buttons were not reachable with the keyboard
     Core C;
     C.Errors_Continue=true; //Always for the GUI
 

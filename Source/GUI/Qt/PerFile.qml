@@ -2,6 +2,7 @@ import QtQuick 2.9
 import QtQuick.Controls 2.13
 import QtQuick.Controls.Material 2.13
 import QtQuick.Layouts 1.3
+import QtQuick.Window 2.2
 
 Control {
     id: root
@@ -97,6 +98,18 @@ Control {
             spacing: 10
             anchors { left: parent.left; right: parent.right }
             model: Model
+            // Scroll to the element having the focus when it is changed with the keyboard
+            readonly property Item focusedItem: Window.activeFocusItem
+            onFocusedItemChanged: {
+                for (var ancestor = focusedItem; ancestor && ancestor !== contentItem; ancestor = ancestor.parent);
+                if (!ancestor)
+                    return
+                var top = focusedItem.mapToItem(contentItem, 0, 0).y
+                if (top < contentY)
+                    contentY = top
+                else if (top + focusedItem.height > contentY + height)
+                    contentY = Math.min(top, top + focusedItem.height - height)
+            }
             delegate: Column {
                 anchors { left: parent.left; right: parent.right; leftMargin: 10; rightMargin: 10 }
                 // Element title
@@ -110,6 +123,16 @@ Control {
                         bottomPadding: 0; rightPadding: 0; leftPadding: 0; topPadding: 0
                         flat: true
                         hoverEnabled: true
+                        Accessible.name: expanded ? "Collapse" : "Expand"
+                        Keys.onReturnPressed: clicked()
+                        Keys.onEnterPressed: clicked()
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: parent.visualFocus
+                            color: "transparent"
+                            border.color: "dodgerblue"
+                            radius: 2
+                        }
                         onClicked: {
                             expanded = !expanded
                         }
@@ -151,6 +174,16 @@ Control {
                         bottomPadding: 0; rightPadding: 0; leftPadding: 0; topPadding: 0
                         flat: true
                         hoverEnabled: true
+                        Accessible.name: editMode ? "Display Mode" : "Edit Mode"
+                        Keys.onReturnPressed: clicked()
+                        Keys.onEnterPressed: clicked()
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: parent.visualFocus
+                            color: "transparent"
+                            border.color: "dodgerblue"
+                            radius: 2
+                        }
                         onClicked: {
                             if (Model.isWritable(file)) {
                                 editMode = !editMode
@@ -188,6 +221,16 @@ Control {
                         bottomPadding: 0; rightPadding: 0; leftPadding: 0; topPadding: 0
                         flat: true
                         hoverEnabled: true
+                        Accessible.name: "Save"
+                        Keys.onReturnPressed: clicked()
+                        Keys.onEnterPressed: clicked()
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: parent.visualFocus
+                            color: "transparent"
+                            border.color: "dodgerblue"
+                            radius: 2
+                        }
                         onClicked: {
                             if (modified) {
                                 Model.saveFile(file)
@@ -223,6 +266,16 @@ Control {
                         bottomPadding: 0; rightPadding: 0; leftPadding: 0; topPadding: 0
                         flat: true
                         hoverEnabled: true
+                        Accessible.name: "Close"
+                        Keys.onReturnPressed: clicked()
+                        Keys.onEnterPressed: clicked()
+                        Rectangle {
+                            anchors.fill: parent
+                            visible: parent.visualFocus
+                            color: "transparent"
+                            border.color: "dodgerblue"
+                            radius: 2
+                        }
                         onClicked: {
                             Model.closeFile(file)
                         }
@@ -350,6 +403,16 @@ Control {
                                 bottomPadding: 0; rightPadding: 0; leftPadding: 0; topPadding: 0
                                 flat: true
                                 hoverEnabled: true
+                                Accessible.name: modelData
+                                Keys.onReturnPressed: clicked()
+                                Keys.onEnterPressed: clicked()
+                                Rectangle {
+                                    anchors.fill: parent
+                                    visible: parent.visualFocus
+                                    color: "transparent"
+                                    border.color: "dodgerblue"
+                                    radius: 2
+                                }
                                 onClicked: {
                                     if(!c2paUnavailable && Model.visible(file, modelData)) {
                                         Model.editField(file, modelData)
@@ -585,6 +648,16 @@ Control {
                                             bottomPadding: 0; rightPadding: 0; leftPadding: 0; topPadding: 0
                                             flat: true
                                             hoverEnabled: true
+                                            Accessible.name: "Open " + name + " in field editor"
+                                            Keys.onReturnPressed: clicked()
+                                            Keys.onEnterPressed: clicked()
+                                            Rectangle {
+                                                anchors.fill: parent
+                                                visible: parent.visualFocus
+                                                color: "transparent"
+                                                border.color: "dodgerblue"
+                                                radius: 2
+                                            }
                                             onClicked: Model.editField(file, name)
                                             Image {
                                                 property var svg: ["data:image/svg+xml;utf8,",
