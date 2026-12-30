@@ -370,6 +370,15 @@ static void C2PA_ParseStatusArray(json_array_s* StatusArray, vector<string>& Mes
 }
 
 //---------------------------------------------------------------------------
+static string C2PA_TrustAnchors()
+{
+    string ToReturn;
+    for (size_t Pos=0; Pos<sizeof(C2PA_TrustAnchors_Default)/sizeof(*C2PA_TrustAnchors_Default); Pos++)
+        ToReturn+=C2PA_TrustAnchors_Default[Pos];
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
 static C2paContext* C2PA_ContextNew(const string& UserAnchorsPem, const string& TrustAnchorsPem)
 {
     if (UserAnchorsPem.empty() && TrustAnchorsPem.empty())
@@ -415,7 +424,7 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
     if (!FileContext.F)
         return;
 
-    C2paContext* Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors_Default);
+    C2paContext* Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors());
     if (!Context)
     {
         fclose(FileContext.F);
@@ -629,7 +638,7 @@ void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
     }
 
     //Builder, configured with the manifest definition
-    C2paContext* Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors_Default);
+    C2paContext* Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors());
     C2paBuilder* Builder=Context?c2pa_builder_from_context(Context):NULL;
     if (Builder)
         Builder=c2pa_builder_with_definition(Builder, ManifestJson.c_str());
