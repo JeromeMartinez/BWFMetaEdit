@@ -13,7 +13,6 @@
 
 #include "ZenLib/Ztring.h"
 #include "ZenLib/File.h"
-#include "ZenLib/FileName.h"
 #include "Common/Common_About.h"
 
 using namespace ZenLib;
@@ -545,9 +544,15 @@ static string C2PA_SourceType(const string& Value)
 }
 
 //---------------------------------------------------------------------------
+//File name without its directory
 static string C2PA_BaseFileName(const string& FileName)
 {
-    return FileName::Name_Get(Ztring().From_UTF8(FileName)).To_UTF8();
+    #if defined(_WIN32)
+    size_t Pos=FileName.find_last_of("\\/");
+    #else
+    size_t Pos=FileName.rfind('/');
+    #endif
+    return Pos==string::npos?FileName:FileName.substr(Pos+1);
 }
 
 //---------------------------------------------------------------------------

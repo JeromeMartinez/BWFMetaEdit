@@ -18,13 +18,13 @@ for option in "" --IART="other" ; do
     expect_trusted "default${option}" "${testfile}"
     expect_manifest "default${option}" "${testfile}" <<'EOF'
 assert len(m) == 1, len(m)
-assert claim(0)["dc:title"] == "default", claim(0)["dc:title"]
+assert claim(0)["dc:title"] == "default.wav", claim(0)["dc:title"]
 assert "digitalSourceType" not in json.dumps(m) and "description" not in json.dumps(m), m
 assert actions(0) in (["c2pa.opened"], ["c2pa.opened", "c2pa.edited.metadata"]), actions(0)
 assert assertions(0)["c2pa.actions.v2"]["allActionsIncluded"] is True
 assert created(0) == ["c2pa.actions.v2", "c2pa.hash.data", "c2pa.ingredient.v3"] and not gathered(0), (created(0), gathered(0))
 ingredient = assertions(0)["c2pa.ingredient.v3"]
-assert ingredient["relationship"] == "parentOf" and ingredient["dc:title"] == "default" and "activeManifest" not in ingredient, ingredient
+assert ingredient["relationship"] == "parentOf" and ingredient["dc:title"] == "default.wav" and "activeManifest" not in ingredient, ingredient
 EOF
 done
 
@@ -124,7 +124,7 @@ expect_success "minimal" ${sign} --C2PA-Sign-Manifest="${test}/minimal.json" --I
 expect_trusted "minimal" "${testfile}"
 expect_manifest "minimal" "${testfile}" <<'EOF'
 assert len(m) == 1, len(m)
-assert claim(0)["dc:title"] == "minimal", claim(0)["dc:title"]
+assert claim(0)["dc:title"] == "minimal.wav", claim(0)["dc:title"]
 assert claim(0)["claim_generator_info"]["name"] == "BWFMetaEdit", claim(0)["claim_generator_info"]
 assert claim(0)["claim_generator_info"]["specVersion"] == "2.4.0", claim(0)["claim_generator_info"]
 assert actions(0) == ["c2pa.created", "c2pa.edited.metadata"], actions(0)
