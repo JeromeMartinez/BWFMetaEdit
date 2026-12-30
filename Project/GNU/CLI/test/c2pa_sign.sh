@@ -62,6 +62,31 @@ for option in "" --IART="other" ; do
     expect_same "invalid/other-key${option}" "${original}" "${testfile}"
 done
 
+# hash algorithm, the default one is used again for the next signature
+testfile="${test}/hash.wav"
+for algorithm in sha256 SHA384 sha512 "" ; do
+    for option in "" --C2PA-Sign-Sidecar ; do
+        cp "${original}" "${testfile}"
+        rm -f "${testfile%.wav}.c2pa"
+        expect_success "hash/${algorithm}${option}" ${sign} ${algorithm:+--C2PA-Sign-Hash=${algorithm}} ${option} "${testfile}"
+        expect_success "hash/${algorithm}${option}/verify" --C2PA-Verify ${anchors} --out-tech "${testfile}"
+        expect_status "hash/${algorithm}${option}/verify" "Trusted${option:+ (external manifest)}"
+        expect_manifest "hash/${algorithm}${option}" "${testfile}" <<EOF
+expected = "${algorithm}".lower() or "sha256"
+assert claim(0)["alg"] == expected, claim(0)["alg"]
+assert assertions(0)["c2pa.hash.data"]["alg"] == expected, assertions(0)["c2pa.hash.data"]
+EOF
+    done
+done
+echo '{"hash_alg":"sha384"}' > "${test}/hash.json"
+rm -f "${testfile%.wav}.c2pa"
+expect_success "hash/manifest" ${sign} --C2PA-Sign-Hash=sha512 --C2PA-Sign-Manifest="${test}/hash.json" "${testfile}"
+expect_manifest "hash/manifest" "${testfile}" <<EOF
+assert claim(0)["alg"] == "sha384", claim(0)["alg"]
+EOF
+expect_failure "hash/invalid" ${sign} --C2PA-Sign-Hash=md5 --IART="other" "${testfile}"
+expect_stderr "hash/invalid" "the hash algorithm md5 is unknown"
+
 # timestamp authority not reachable: known only after the write if there is one, the file must be valid, without signature
 testfile="${test}/timestamp.wav"
 cp "${original}" "${testfile}"

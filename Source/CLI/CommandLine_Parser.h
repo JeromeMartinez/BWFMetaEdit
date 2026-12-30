@@ -137,6 +137,7 @@ CL_OPTION(C2PA_Sign_Certificate);
 CL_OPTION(C2PA_Sign_Key);
 CL_OPTION(C2PA_Sign_Command);
 CL_OPTION(C2PA_Sign_Algorithm);
+CL_OPTION(C2PA_Sign_Hash);
 CL_OPTION(C2PA_Sign_TA_URL);
 CL_OPTION(C2PA_UserAnchors);
 CL_OPTION(C2PA_TrustList);

@@ -203,6 +203,7 @@ int Parse(Core &C, string &Argument)
     OPTION("--c2pa-sign-key=",                              C2PA_Sign_Key)
     OPTION("--c2pa-sign-command=",                          C2PA_Sign_Command)
     OPTION("--c2pa-sign-algorithm=",                        C2PA_Sign_Algorithm)
+    OPTION("--c2pa-sign-hash=",                             C2PA_Sign_Hash)
     OPTION("--c2pa-sign-ta-url=",                           C2PA_Sign_TA_URL)
     OPTION("--c2pa-user-anchors=",                          C2PA_UserAnchors)
     OPTION("--c2pa-trust-list=",                            C2PA_TrustList)
@@ -1244,6 +1245,18 @@ CL_OPTION(C2PA_Sign_Algorithm)
 
     //Form : --c2pa-sign-algorithm=(Value)
     C.C2PA_SignAlgorithm.assign(Argument, 22, std::string::npos);
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign_Hash)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --c2pa-sign-hash=(Value)
+    C.C2PA_SignHash.assign(Argument, 17, std::string::npos);
 
     return -2; //Continue
 }

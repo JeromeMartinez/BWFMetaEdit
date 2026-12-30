@@ -591,6 +591,13 @@ void GUI_Main::C2PA_SignAlgorithm_Set(const string &Value)
 }
 
 //---------------------------------------------------------------------------
+void GUI_Main::C2PA_SignHash_Set(const string &Value)
+{
+    C->C2PA_SignHash=Value;
+    C->Menu_File_Options_Update();
+}
+
+//---------------------------------------------------------------------------
 void GUI_Main::C2PA_SignTA_URL_Set(const string &Value)
 {
     C->C2PA_SignTA_URL=Value;

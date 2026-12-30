@@ -195,6 +195,7 @@ public:
     string                              C2PA_SignPrivateKey;
     string                              C2PA_SignCommand;
     string                              C2PA_SignAlgorithm;
+    string                              C2PA_SignHash;
     string                              C2PA_SignTA_URL;
     string                              C2PA_UserAnchors;
     string                              C2PA_TrustList;

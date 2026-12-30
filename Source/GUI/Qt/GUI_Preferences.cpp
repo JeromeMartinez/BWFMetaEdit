@@ -639,6 +639,11 @@ void GUI_Preferences::OnLoad()
         C2PA_SignAlgorithm_Combo->setCurrentIndex(Index>=0?Index:0);
         Main->C2PA_SignAlgorithm_Set(C2PA_SignAlgorithm_Combo->currentData().toString().toStdString());
     }
+    {
+        int Index=C2PA_SignHash_Combo->findData(QString::fromStdString(Config("C2PA_SignHash").To_UTF8()));
+        C2PA_SignHash_Combo->setCurrentIndex(Index>=0?Index:0);
+        Main->C2PA_SignHash_Set(C2PA_SignHash_Combo->currentData().toString().toStdString());
+    }
     C2PA_SignTA_URL_Edit->setText(Config("C2PA_SignTA_URL").To_UTF8().c_str());
     Main->C2PA_SignTA_URL_Set(C2PA_SignTA_URL_Edit->text().toUtf8().data());
     C2PA_UserAnchors_Path->setText(Config("C2PA_UserAnchorsPath").To_UTF8().c_str());
@@ -827,6 +832,15 @@ void GUI_Preferences::OnSave()
         Content+=EOL;
         Prefs.Write(Content);
         Main->C2PA_SignAlgorithm_Set(C2PA_SignAlgorithm_Combo->currentData().toString().toStdString());
+    }
+    {
+        Ztring Content;
+        Content+=__T("C2PA_SignHash");
+        Content+=__T(" = ");
+        Content+=Ztring().From_UTF8(C2PA_SignHash_Combo->currentData().toString().toStdString());
+        Content+=EOL;
+        Prefs.Write(Content);
+        Main->C2PA_SignHash_Set(C2PA_SignHash_Combo->currentData().toString().toStdString());
     }
     {
         Ztring Content;
@@ -1479,7 +1493,7 @@ void GUI_Preferences::Create()
     C2PA_SignCommand_Edit=new QLineEdit();
     C2PA_SignCommand_Edit->setToolTip("Command line used instead of the private key file, e.g. for a key in a HSM or in a key management service. It receives the data to sign (not its hash) in its standard input, and must write the signature (binary) in its standard output.");
 
-    //C2PA - Algorithm and TA-URL
+    //C2PA - Algorithms and TA-URL
     C2PA_SignAlgorithm_Combo=new QComboBox();
     C2PA_SignAlgorithm_Combo->addItem("ES256 (ECDSA P-256 / SHA-256)", "es256");
     C2PA_SignAlgorithm_Combo->addItem("ES384 (ECDSA P-384 / SHA-384)", "es384");
@@ -1488,6 +1502,11 @@ void GUI_Preferences::Create()
     C2PA_SignAlgorithm_Combo->addItem("PS384 (RSA-PSS / SHA-384)", "ps384");
     C2PA_SignAlgorithm_Combo->addItem("PS512 (RSA-PSS / SHA-512)", "ps512");
     C2PA_SignAlgorithm_Combo->addItem("Ed25519", "ed25519");
+    C2PA_SignHash_Combo=new QComboBox();
+    C2PA_SignHash_Combo->addItem("SHA-256", "sha256");
+    C2PA_SignHash_Combo->addItem("SHA-384", "sha384");
+    C2PA_SignHash_Combo->addItem("SHA-512", "sha512");
+    C2PA_SignHash_Combo->setToolTip("Hash algorithm of the audio data and of the metadata in the manifest");
 
     C2PA_SignTA_URL_Edit=new QLineEdit();
 
@@ -1525,19 +1544,21 @@ void GUI_Preferences::Create()
     C2PA_SignCredentials_Layout->addWidget(C2PA_SignCommand_Edit, 2, 1);
     C2PA_SignCredentials_Layout->addWidget(new QLabel("Algorithm:"), 3, 0);
     C2PA_SignCredentials_Layout->addWidget(C2PA_SignAlgorithm_Combo, 3, 1);
-    C2PA_SignCredentials_Layout->addWidget(new QLabel("Timestamp authority URL (optional):"), 4, 0);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_SignTA_URL_Edit, 4, 1);
-    C2PA_SignCredentials_Layout->addWidget(new QLabel("User anchors file (optional, for verification):"), 5, 0);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_UserAnchors_Path, 5, 1);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_UserAnchors_Browse, 5, 2);
-    C2PA_SignCredentials_Layout->addWidget(new QLabel("Trust list of signers (optional, for verification):"), 6, 0);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Path, 6, 1);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Browse, 6, 2);
-    C2PA_SignCredentials_Layout->addWidget(new QLabel("Trust list of timestamp authorities (optional, for verification):"), 7, 0);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_TSATrustList_Path, 7, 1);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_TSATrustList_Browse, 7, 2);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Info, 8, 1);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Reset, 8, 2);
+    C2PA_SignCredentials_Layout->addWidget(new QLabel("Hash algorithm:"), 4, 0);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_SignHash_Combo, 4, 1);
+    C2PA_SignCredentials_Layout->addWidget(new QLabel("Timestamp authority URL (optional):"), 5, 0);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_SignTA_URL_Edit, 5, 1);
+    C2PA_SignCredentials_Layout->addWidget(new QLabel("User anchors file (optional, for verification):"), 6, 0);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_UserAnchors_Path, 6, 1);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_UserAnchors_Browse, 6, 2);
+    C2PA_SignCredentials_Layout->addWidget(new QLabel("Trust list of signers (optional, for verification):"), 7, 0);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Path, 7, 1);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Browse, 7, 2);
+    C2PA_SignCredentials_Layout->addWidget(new QLabel("Trust list of timestamp authorities (optional, for verification):"), 8, 0);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TSATrustList_Path, 8, 1);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TSATrustList_Browse, 8, 2);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Info, 9, 1);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Reset, 9, 2);
 
     QGroupBox* C2PA_SignCredentials=new QGroupBox("Signing certificate, private key and options");
     C2PA_SignCredentials->setLayout(C2PA_SignCredentials_Layout);
@@ -1557,6 +1578,7 @@ void GUI_Preferences::Create()
         C2PA_SignPrivateKey_Browse->setToolTip(Tip);
         C2PA_SignCommand_Edit->setToolTip(Tip);
         C2PA_SignAlgorithm_Combo->setToolTip(Tip);
+        C2PA_SignHash_Combo->setToolTip(Tip);
         C2PA_SignTA_URL_Edit->setToolTip(Tip);
         C2PA_UserAnchors_Browse->setToolTip(Tip);
         C2PA_TrustList_Browse->setToolTip(Tip);
@@ -1638,6 +1660,8 @@ void GUI_Preferences::LoadOriginalConfig()
     Main->C2PA_SignCommand_Set(string());
     C2PA_SignAlgorithm_Combo->setCurrentIndex(0);
     Main->C2PA_SignAlgorithm_Set(C2PA_SignAlgorithm_Combo->currentData().toString().toStdString());
+    C2PA_SignHash_Combo->setCurrentIndex(0);
+    Main->C2PA_SignHash_Set(C2PA_SignHash_Combo->currentData().toString().toStdString());
     C2PA_SignTA_URL_Edit->setText(QString());
     Main->C2PA_SignTA_URL_Set(string());
     C2PA_UserAnchors_Path->setText(QString());

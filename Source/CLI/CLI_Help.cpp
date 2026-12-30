@@ -218,6 +218,8 @@ std::string Help()
     ToDisplay<<"                        is modified, the first time for checking that signing is possible"<<std::endl;
     ToDisplay<<"                        e.g. for es256: \"openssl dgst -sha256 -sign key.pem\""<<std::endl;
     ToDisplay<<"--C2PA-Sign-Algorithm=  Signing algorithm (e.g. es256)"<<std::endl;
+    ToDisplay<<"--C2PA-Sign-Hash=       Hash algorithm of the audio data and of the metadata in the manifest: sha256"<<std::endl;
+    ToDisplay<<"                        (default), sha384 or sha512"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Sidecar     Write the signed manifest in an external file, same name as the file with .c2pa as"<<std::endl;
     ToDisplay<<"                        extension, instead of in the file. The file is not written if its metadata is"<<std::endl;
     ToDisplay<<"                        not modified, and may be read only. Needed for RF64 and BW64"<<std::endl;

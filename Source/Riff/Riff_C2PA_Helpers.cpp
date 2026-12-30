@@ -1611,6 +1611,13 @@ struct C2PA_Definition
             Fields.push_back(make_pair(string("title"), '"'+Json_EscapeString(C2PA_BaseFileName(FileName))+'"'));
         if (!Json_Find(Root, "format"))
             Fields.push_back(make_pair(string("format"), string("\"audio/x-wav\"")));
+        if (!Handler->C2PA_SignHash.empty() && !Json_Find(Root, "hash_alg"))
+        {
+            string Hash=Ztring().From_UTF8(Handler->C2PA_SignHash).MakeLowerCase().To_UTF8();
+            if (Hash!="sha256" && Hash!="sha384" && Hash!="sha512")
+                return "the hash algorithm "+Handler->C2PA_SignHash+" is unknown, expected sha256, sha384 or sha512";
+            Fields.push_back(make_pair(string("hash_alg"), '"'+Hash+'"'));
+        }
         Json=Json_Write(Root, Fields);
 
         return string();
