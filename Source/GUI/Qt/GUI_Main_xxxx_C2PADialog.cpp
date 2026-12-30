@@ -646,7 +646,7 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Manifest (json_value_s* ManifestValue, 
 
     json_value_s* Claim=Json_Object_Find(ManifestValue, "claim.v2");
     if (!Claim)
-        Claim=Json_Object_Find(ManifestValue, "claim.v1");
+        Claim=Json_Object_Find(ManifestValue, "claim"); //Version 1
 
     QFormLayout* Form=new QFormLayout();
 
@@ -671,6 +671,8 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Manifest (json_value_s* ManifestValue, 
     }
 
     json_value_s* GeneratorInfo=Json_Object_Find(Claim, "claim_generator_info");
+    if (GeneratorInfo && GeneratorInfo->type==json_type_array) //Version 1
+        GeneratorInfo=Json_Members(GeneratorInfo).value(0);
     QString Generator=(Json_String(Json_Object_Find(GeneratorInfo, "name"))+" "+Json_String(Json_Object_Find(GeneratorInfo, "version"))).trimmed();
     if (!Generator.isEmpty())
         Form->addRow(tr("Claim generator:"), new QLabel(Generator));
