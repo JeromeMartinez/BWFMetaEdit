@@ -33,6 +33,9 @@ build() {
     cd "${srcdir}"/bwfmetaedit/Source/ThirdParty/c2pa-rs
     CARGO_HOME="${srcdir}"/cargo_home CARGO_NET_OFFLINE=true \
         cargo build --release --offline --locked -p c2pa-c-ffi --no-default-features --features "rust_native_crypto, http, file_io"
+    if [ -e target/release/build/c2pa.h ] ; then # newer versions of Cargo write c2pa.h in the build directory
+        cp target/release/build/c2pa.h target/release/
+    fi
     strip target/release/libc2pa_c.so
 
     cmake --build "${srcdir}"/bwfmetaedit/Project/CMake/CLI/build --parallel

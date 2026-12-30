@@ -30,7 +30,11 @@ pushd "${release_directory}/../Source/ThirdParty/c2pa-rs"
     lipo -create -output target/release/libc2pa_c.dylib target/x86_64-apple-darwin/release/libc2pa_c.dylib target/aarch64-apple-darwin/release/libc2pa_c.dylib
     install_name_tool -id /usr/local/lib/bwfmetaedit/lib/libc2pa_c.dylib target/release/libc2pa_c.dylib
     install_name_tool -id @rpath/libc2pa_c.dylib target/release/libc2pa_c.dylib
-    cp -a target/x86_64-apple-darwin/release/c2pa.h target/release/c2pa.h
+    if [ -e target/x86_64-apple-darwin/release/build/c2pa.h ] ; then # newer versions of Cargo write c2pa.h in the build directory
+        cp -a target/x86_64-apple-darwin/release/build/c2pa.h target/release/c2pa.h
+    else
+        cp -a target/x86_64-apple-darwin/release/c2pa.h target/release/c2pa.h
+    fi
 popd
 
 #-----------------------------------------------------------------------

@@ -55,6 +55,10 @@ ifeq ($(HAVE_C2PA),yes)
 		CARGO_HOME=$(CURDIR)/debian/cargo_home CARGO_NET_OFFLINE=true \
 		cargo build --release --offline --locked -p c2pa-c-ffi \
 			--no-default-features --features "rust_native_crypto, http, file_io"
+	# newer versions of Cargo write c2pa.h in the build directory
+	if [ -e Source/ThirdParty/c2pa-rs/target/release/build/c2pa.h ] ; then \
+		cp Source/ThirdParty/c2pa-rs/target/release/build/c2pa.h Source/ThirdParty/c2pa-rs/target/release/ ; \
+	fi
 	strip Source/ThirdParty/c2pa-rs/target/release/libc2pa_c.so
 endif
 

@@ -140,6 +140,10 @@ export CARGO_HOME="$(pwd)/.cargo_home"
 pushd Source/ThirdParty/c2pa-rs
 	cargo build --release --offline --locked -p c2pa-c-ffi \
 		--no-default-features --features "rust_native_crypto, http, file_io"
+	# newer versions of Cargo write c2pa.h in the build directory
+	if [ -e target/release/build/c2pa.h ] ; then
+		cp target/release/build/c2pa.h target/release/
+	fi
 	strip target/release/libc2pa_c.so
 popd
 %endif

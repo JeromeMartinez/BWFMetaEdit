@@ -36,6 +36,9 @@ if (-Not (Test-Path -Path "${release_directory}\..\Source\ThirdParty\c2pa-rs\tar
     $c2pa_target_dir = "${release_directory}\..\Source\ThirdParty\c2pa-rs\target\${arch_c2pa}-pc-windows-msvc"
     New-Item -Force -ItemType Directory "${c2pa_target_dir}" | Out-Null
     Copy-Item -Force -Recurse -Path "${Env:CARGO_TARGET_DIR}\${arch_c2pa}-pc-windows-msvc\release" -Destination "${c2pa_target_dir}"
+    if (Test-Path -Path "${c2pa_target_dir}\release\build\c2pa.h") { # newer versions of Cargo write c2pa.h in the build directory
+        Copy-Item -Force -Path "${c2pa_target_dir}\release\build\c2pa.h" -Destination "${c2pa_target_dir}\release"
+    }
 
     Remove-Item -Force -Recurse -Path "${Env:CARGO_TARGET_DIR}"
     Remove-Item Env:\CARGO_TARGET_DIR
