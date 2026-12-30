@@ -65,6 +65,9 @@ int main(int argc, char* argv[])
 
     //Retrieve command line (mainly for Unicode) and parse it
     bool OneFileMode=false;
+    #if defined(ENABLE_C2PA)
+    bool C2PA_HasSignOption=false;
+    #endif // defined(ENABLE_C2PA)
     ZtringList Files;
     #ifdef _WIN32
     for (int Pos=1; Pos<ArgcW; Pos++)
@@ -82,6 +85,10 @@ int main(int argc, char* argv[])
         if (Egal_Pos==string::npos)
             Egal_Pos=Argument.size();
         transform(Argument.begin(), Argument.begin()+Egal_Pos, Argument.begin(), (int(*)(int))tolower); //(int(*)(int)) is a patch for unix
+        #if defined(ENABLE_C2PA)
+        if (!Argument.compare(0, 12, "--c2pa-sign-"))
+            C2PA_HasSignOption=true;
+        #endif // defined(ENABLE_C2PA)
         int Return=Parse (C, Argument);
         if (Return>=0)
         {
@@ -150,6 +157,18 @@ int main(int argc, char* argv[])
     #ifdef _WIN32
     LocalFree(ArgvW);
     #endif
+
+    #if defined(ENABLE_C2PA)
+    //The user must not believe that files are signed
+    if (C2PA_HasSignOption && C.C2PA_SignManifestJson.empty())
+    {
+        std::cerr<<"C2PA signing options are present but the signature is not requested, please use --C2PA-Sign or --C2PA-Sign-Manifest="<<std::endl;
+        #if defined(C2PA_DYNAMIC_LOADING)
+        C2PA_Unload();
+        #endif // defined(C2PA_DYNAMIC_LOADING)
+        return 1;
+    }
+    #endif // defined(ENABLE_C2PA)
 
     //Parsing
     C.Menu_File_Open_Files_Begin();

@@ -49,6 +49,9 @@ for option in Certificate Key Algorithm ; do
 done
 expect_failure "invalid/option" --C2PA-Sign-Unknown ${credentials} --IART="other" "${testfile}"
 expect_same "invalid/option" "${original}" "${testfile}"
+expect_failure "invalid/not-requested" ${credentials} --IART="other" "${testfile}"
+expect_stderr "invalid/not-requested" "signature is not requested"
+expect_same "invalid/not-requested" "${original}" "${testfile}"
 expect_failure "invalid/algorithm" ${sign} --C2PA-Sign-Algorithm=unknown --IART="other" "${testfile}"
 expect_same "invalid/algorithm" "${original}" "${testfile}"
 expect_failure "invalid/other-algorithm" ${sign} --C2PA-Sign-Algorithm=es384 --IART="other" "${testfile}"
