@@ -24,6 +24,12 @@ struct C2PA_FileStreamContext
     FILE* F;
 };
 
+struct C2PA_MemoryStreamContext
+{
+    string  Data;
+    size_t  Pos;
+};
+
 //***************************************************************************
 // Library loading/unloading
 //***************************************************************************
@@ -274,6 +280,56 @@ static intptr_t C2PA_FlushCallback(StreamContext* Context)
     if (!FileContext->F || fflush(FileContext->F)!=0)
         return -1;
 
+    return 0;
+}
+
+//---------------------------------------------------------------------------
+static intptr_t C2PA_MemoryReadCallback(StreamContext* Context, uint8_t* Data, intptr_t Len)
+{
+    C2PA_MemoryStreamContext* Memory=reinterpret_cast<C2PA_MemoryStreamContext*>(Context);
+    if (!Memory || !Data || Len<0)
+        return -1;
+
+    size_t Size=Memory->Pos<Memory->Data.size()?Memory->Data.size()-Memory->Pos:0;
+    if (Size>(size_t)Len)
+        Size=(size_t)Len;
+    if (Size)
+        memcpy(Data, Memory->Data.data()+Memory->Pos, Size);
+    Memory->Pos+=Size;
+    return (intptr_t)Size;
+}
+
+//---------------------------------------------------------------------------
+static intptr_t C2PA_MemorySeekCallback(StreamContext* Context, intptr_t Offset, C2paSeekMode Mode)
+{
+    C2PA_MemoryStreamContext* Memory=reinterpret_cast<C2PA_MemoryStreamContext*>(Context);
+    if (!Memory)
+        return -1;
+
+    intptr_t Base=Mode==SEEK_SET?0:(intptr_t)(Mode==SEEK_CUR?Memory->Pos:Memory->Data.size());
+    if (Base+Offset<0)
+        return -1;
+    Memory->Pos=(size_t)(Base+Offset);
+    return Base+Offset;
+}
+
+//---------------------------------------------------------------------------
+static intptr_t C2PA_MemoryWriteCallback(StreamContext* Context, const uint8_t* Data, intptr_t Len)
+{
+    C2PA_MemoryStreamContext* Memory=reinterpret_cast<C2PA_MemoryStreamContext*>(Context);
+    if (!Memory || !Data || Len<0)
+        return -1;
+
+    if (Memory->Pos+(size_t)Len>Memory->Data.size())
+        Memory->Data.resize(Memory->Pos+(size_t)Len);
+    memcpy(&Memory->Data[0]+Memory->Pos, Data, (size_t)Len);
+    Memory->Pos+=(size_t)Len;
+    return Len;
+}
+
+//---------------------------------------------------------------------------
+static intptr_t C2PA_MemoryFlushCallback(StreamContext*)
+{
     return 0;
 }
 
@@ -618,46 +674,16 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
 }
 
 //---------------------------------------------------------------------------
-void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
+//Manifest definition provided by the user, completed with the fields not provided
+static bool C2PA_ManifestJson(const string& Source, const string& FileName, string& ManifestJson)
 {
-    if (!C2PA_Available() ||!Handler || !Global || Handler->C2PA_SignManifestJson.empty())
-        return;
-
-    string FileName=Global->File_Name.To_UTF8();
-    if (FileName.empty())
-        return;
-
-    if (Handler->C2PA_SignAlgorithm.empty() || Handler->C2PA_SignCertificate.empty() || Handler->C2PA_SignPrivateKey.empty())
-    {
-        Handler->Errors<<FileName<<": C2PA signing, missing algorithm, certificate or private key (see --C2PA-Sign-Algorithm=, --C2PA-Sign-Certificate= and --C2PA-Sign-Key=)"<<endl;
-        Handler->PerFile_Error<<"C2PA signing, missing algorithm, certificate or private key (see --C2PA-Sign-Algorithm=, --C2PA-Sign-Certificate= and --C2PA-Sign-Key=)"<<endl;
-        return;
-    }
-
-    //The file may have been converted to RF64 or BW64 by the previous write
-    FILE* F=C2PA_FileOpen(Global->File_Name, false);
-    if (!F)
-    {
-        C2PA_Error(Handler, Global, "C2PA signing, unable to open the file");
-        return;
-    }
-    bool IsRiff=C2PA_IsRiff(F);
-    fclose(F);
-    if (!IsRiff)
-    {
-        C2PA_Error(Handler, Global, "C2PA signing, RF64 and BW64 files are not supported by the C2PA library");
-        return;
-    }
-
     //Parsing the manifest definition, only to check which optional top-level fields are already provided
-    json_value_s* ManifestRoot=json_parse(Handler->C2PA_SignManifestJson.data(), Handler->C2PA_SignManifestJson.size());
+    json_value_s* ManifestRoot=json_parse(Source.data(), Source.size());
     if (!ManifestRoot || ManifestRoot->type!=json_type_object)
     {
-        Handler->Errors<<FileName<<": C2PA signing, the signing manifest is not a valid JSON object"<<endl;
-        Handler->PerFile_Error<<"C2PA signing, the signing manifest is not a valid JSON object"<<endl;
         if (ManifestRoot)
             free(ManifestRoot);
-        return;
+        return false;
     }
     json_object_s* ManifestObject=json_value_as_object(ManifestRoot);
 
@@ -684,7 +710,7 @@ void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
     if (!HasFormat)
         Defaults+="\"format\":\"audio/x-wav\",";
 
-    string ManifestJson=Handler->C2PA_SignManifestJson;
+    ManifestJson=Source;
     if (!Defaults.empty())
     {
         if (ManifestWasEmpty)
@@ -692,103 +718,193 @@ void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
         ManifestJson.insert(ManifestJson.find('{')+1, Defaults);
     }
 
-    //Signer
+    return true;
+}
+
+//---------------------------------------------------------------------------
+static C2paBuilder* C2PA_BuilderNew(C2paContext* Context, const string& Json)
+{
+    C2paBuilder* Builder=c2pa_builder_from_context(Context);
+    return Builder?c2pa_builder_with_definition(Builder, Json.c_str()):NULL;
+}
+
+//---------------------------------------------------------------------------
+static int64_t C2PA_BuilderSign(C2paBuilder* Builder, C2paSigner* Signer, C2paStream* Source, C2paStream* Dest)
+{
+    const unsigned char* ManifestBytes=NULL;
+    int64_t Result=(Source && Dest)?c2pa_builder_sign(Builder, "audio/wav", Source, Dest, Signer, &ManifestBytes):-1;
+    if (ManifestBytes)
+        c2pa_free(ManifestBytes);
+    if (Source)
+        c2pa_release_stream(Source);
+    if (Dest)
+        c2pa_release_stream(Dest);
+    return Result;
+}
+
+//---------------------------------------------------------------------------
+static C2paSigner* C2PA_SignerNew(Riff_Handler* Handler, const string& TA_URL)
+{
     C2paSignerInfo SignerInfo;
     SignerInfo.alg=Handler->C2PA_SignAlgorithm.c_str();
     SignerInfo.sign_cert=Handler->C2PA_SignCertificate.c_str();
     SignerInfo.private_key=Handler->C2PA_SignPrivateKey.c_str();
-    SignerInfo.ta_url=Handler->C2PA_SignTA_URL.empty()?NULL:Handler->C2PA_SignTA_URL.c_str();
+    SignerInfo.ta_url=TA_URL.empty()?NULL:TA_URL.c_str();
+    return c2pa_signer_from_info(&SignerInfo);
+}
 
-    C2paSigner* Signer=c2pa_signer_from_info(&SignerInfo);
+//---------------------------------------------------------------------------
+//Signs a small WAV file in memory, for checking the certificate, the private key and the content of the manifest.
+//The timestamp authority is not requested, in order to not have 2 requests per file
+static bool C2PA_SignTrial(Riff_Handler* Handler, C2paBuilder* Builder)
+{
+    static const unsigned char Wav[]=
+    {
+        'R', 'I', 'F', 'F', 0x26, 0, 0, 0, 'W', 'A', 'V', 'E',
+        'f', 'm', 't', ' ', 0x10, 0, 0, 0, 1, 0, 1, 0, 0x80, 0xBB, 0, 0, 0, 0x77, 1, 0, 2, 0, 0x10, 0,
+        'd', 'a', 't', 'a', 2, 0, 0, 0, 0, 0,
+    };
+    C2PA_MemoryStreamContext Source, Dest;
+    Source.Data.assign((const char*)Wav, sizeof(Wav));
+    Source.Pos=0;
+    Dest.Pos=0;
+
+    C2paSigner* Signer=C2PA_SignerNew(Handler, string());
+    if (!Signer)
+        return false;
+    int64_t Result=C2PA_BuilderSign(Builder, Signer,
+        c2pa_create_stream(reinterpret_cast<StreamContext*>(&Source), C2PA_MemoryReadCallback, C2PA_MemorySeekCallback, C2PA_MemoryWriteCallback, C2PA_MemoryFlushCallback),
+        c2pa_create_stream(reinterpret_cast<StreamContext*>(&Dest), C2PA_MemoryReadCallback, C2PA_MemorySeekCallback, C2PA_MemoryWriteCallback, C2PA_MemoryFlushCallback));
+    c2pa_free(Signer);
+    return Result>=0;
+}
+
+//***************************************************************************
+// Signing
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+C2PA_Signing::C2PA_Signing()
+: Context(NULL), Signer(NULL), Builder(NULL)
+{
+}
+
+//---------------------------------------------------------------------------
+C2PA_Signing::~C2PA_Signing()
+{
+    if (Builder)
+        c2pa_free(Builder);
+    if (Signer)
+        c2pa_free(Signer);
+    if (Context)
+        c2pa_free(Context);
+}
+
+//---------------------------------------------------------------------------
+bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global)
+{
+    if (!C2PA_Available())
+    {
+        C2PA_Error(Handler, Global, "C2PA signing, the C2PA library is not available");
+        return false;
+    }
+    if (Handler->C2PA_SignAlgorithm.empty() || Handler->C2PA_SignCertificate.empty() || Handler->C2PA_SignPrivateKey.empty())
+    {
+        C2PA_Error(Handler, Global, "C2PA signing, missing algorithm, certificate or private key (see --C2PA-Sign-Algorithm=, --C2PA-Sign-Certificate= and --C2PA-Sign-Key=)");
+        return false;
+    }
+
+    //File format, RF64 and BW64 files are accepted here only if they may be converted to RIFF
+    C2PA_FileStreamContext Source;
+    Source.F=C2PA_FileOpen(Global->File_Name, false);
+    if (!Source.F)
+    {
+        C2PA_Error(Handler, Global, "C2PA signing, unable to open the file");
+        return false;
+    }
+    bool IsRiff=C2PA_IsRiff(Source.F);
+    fclose(Source.F);
+    if (!IsRiff && !Handler->RevertToRiff)
+    {
+        C2PA_Error(Handler, Global, "C2PA signing, RF64 and BW64 files are not supported by the C2PA library");
+        return false;
+    }
+
+    string ManifestJson;
+    if (!C2PA_ManifestJson(Handler->C2PA_SignManifestJson, Global->File_Name.To_UTF8(), ManifestJson))
+    {
+        C2PA_Error(Handler, Global, "C2PA signing, the signing manifest is not a valid JSON object");
+        return false;
+    }
+
+    Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors_Default);
+    if (Context)
+        Signer=C2PA_SignerNew(Handler, Handler->C2PA_SignTA_URL);
     if (!Signer)
     {
-        char* Error=c2pa_error();
-        Handler->Errors<<FileName<<": C2PA signing, unable to create the signer: "<<(Error?Error:"")<<endl;
-        Handler->PerFile_Error<<"C2PA signing, unable to create the signer: "<<(Error?Error:"")<<endl;
-        if (Error)
-            c2pa_free(Error);
-
-        return;
+        C2PA_Error(Handler, Global, "C2PA signing, unable to "+string(Context?"create the signer: ":"configure the C2PA library: ")+C2PA_LastError());
+        return false;
     }
 
-    //Builder, configured with the manifest definition
-    C2paContext* Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors_Default);
-    C2paBuilder* Builder=Context?c2pa_builder_from_context(Context):NULL;
-    if (Builder)
-        Builder=c2pa_builder_with_definition(Builder, ManifestJson.c_str());
-
+    Builder=C2PA_BuilderNew(Context, ManifestJson);
     if (!Builder)
     {
-        char* Error=c2pa_error();
-        Handler->Errors<<FileName<<": C2PA signing, unable to configure the manifest builder: "<<(Error?Error:"")<<endl;
-        Handler->PerFile_Error<<"C2PA signing, unable to configure the manifest builder: "<<(Error?Error:"")<<endl;
-        if (Error)
-            c2pa_free(Error);
-        c2pa_free(Signer);
-        if (Context)
-            c2pa_free(Context);
-
-        return;
+        C2PA_Error(Handler, Global, "C2PA signing, unable to configure the manifest builder, the file is not modified: "+C2PA_LastError());
+        return false;
     }
 
+    if (!C2PA_SignTrial(Handler, Builder))
+    {
+        C2PA_Error(Handler, Global, "C2PA signing failed, the file is not modified: "+C2PA_LastError());
+        return false;
+    }
+
+    return true;
+}
+
+//---------------------------------------------------------------------------
+bool C2PA_Signing::Sign(Riff_Handler* Handler, Riff_Base::global* Global)
+{
     //Signing the just-written and closed file into a new temporary file
     Ztring RealName=File_RealName(Global->File_Name);
     Ztring TempFileName=RealName+__T(".c2pasign.tmp");
-    C2PA_FileStreamContext SourceContext;
-    SourceContext.F=C2PA_FileOpen(Global->File_Name, false);
-    C2PA_FileStreamContext DestContext;
-    DestContext.F=SourceContext.F?C2PA_FileOpen(TempFileName, true):NULL;
-
-    if (!SourceContext.F || !DestContext.F)
+    C2PA_FileStreamContext Source, Dest;
+    Source.F=C2PA_FileOpen(Global->File_Name, false);
+    if (!Source.F)
     {
-        Handler->Errors<<FileName<<": C2PA signing, unable to open the source or destination file"<<endl;
-        Handler->PerFile_Error<<"C2PA signing, unable to open the source or destination file"<<endl;
-        if (SourceContext.F)
-            fclose(SourceContext.F);
-        if (DestContext.F)
-            fclose(DestContext.F);
-        c2pa_free(Builder);
-        c2pa_free(Signer);
-        c2pa_free(Context);
-        return;
+        C2PA_Error(Handler, Global, "C2PA signing, unable to open the file");
+        return false;
+    }
+    if (!C2PA_IsRiff(Source.F)) //The file may have been converted to RF64 or BW64 by the previous write
+    {
+        fclose(Source.F);
+        C2PA_Error(Handler, Global, "C2PA signing, RF64 and BW64 files are not supported by the C2PA library");
+        return false;
+    }
+    Dest.F=C2PA_FileOpen(TempFileName, true);
+    if (!Dest.F)
+    {
+        fclose(Source.F);
+        C2PA_Error(Handler, Global, "C2PA signing, unable to create the temporary file");
+        return false;
     }
     File_CopyAttributes(RealName, TempFileName);
 
-    C2paStream* SourceStream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&SourceContext), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL);
-    C2paStream* DestStream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&DestContext), C2PA_ReadCallback, C2PA_SeekCallback, C2PA_WriteCallback, C2PA_FlushCallback);
-
-    const unsigned char* ManifestBytes=NULL;
-    int64_t Result=(SourceStream && DestStream)?c2pa_builder_sign(Builder, "audio/wav", SourceStream, DestStream, Signer, &ManifestBytes):-1;
-    if (ManifestBytes)
-        c2pa_free(ManifestBytes);
-
-    if (SourceStream)
-        c2pa_release_stream(SourceStream);
-    if (DestStream)
-        c2pa_release_stream(DestStream);
-    fclose(SourceContext.F);
-    bool DestIsComplete=fclose(DestContext.F)==0; //Remaining buffered data is written here, this may fail (e.g. disk full)
-
-    c2pa_free(Builder);
-    c2pa_free(Signer);
-    c2pa_free(Context);
-
+    int64_t Result=C2PA_BuilderSign(Builder, Signer,
+        c2pa_create_stream(reinterpret_cast<StreamContext*>(&Source), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL),
+        c2pa_create_stream(reinterpret_cast<StreamContext*>(&Dest), C2PA_ReadCallback, C2PA_SeekCallback, C2PA_WriteCallback, C2PA_FlushCallback));
+    string Error=Result<0?C2PA_LastError():string();
+    fclose(Source.F);
+    if (fclose(Dest.F) && Result>=0) //Remaining buffered data is written here, this may fail (e.g. disk full)
+    {
+        Result=-1;
+        Error="unable to write the signed file";
+    }
     if (Result<0)
     {
-        char* Error=c2pa_error();
-        Handler->Errors<<FileName<<": C2PA signing failed: "<<(Error?Error:"")<<endl;
-        Handler->PerFile_Error<<"C2PA signing failed: "<<(Error?Error:"")<<endl;
-        if (Error)
-            c2pa_free(Error);
         File::Delete(TempFileName);
-
-        return;
-    }
-    if (!DestIsComplete)
-    {
-        C2PA_Error(Handler, Global, "C2PA signing, unable to write the signed file");
-        File::Delete(TempFileName);
-        return;
+        C2PA_Error(Handler, Global, "C2PA signing failed: "+Error);
+        return false;
     }
 
     //Replacing the original file with the signed one. The first attempt replaces it in one operation where the
@@ -799,15 +915,16 @@ void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
         {
             C2PA_Error(Handler, Global, "C2PA signing, unable to replace the original file with the signed file");
             File::Delete(TempFileName);
-            return;
+            return false;
         }
         if (!File::Move(TempFileName, RealName))
         {
             C2PA_Error(Handler, Global, "C2PA signing, unable to rename the signed file, it is available as "+TempFileName.To_UTF8());
-            return;
+            return false;
         }
     }
 
-    Handler->Information<<FileName<<": C2PA, signed"<<endl;
+    Handler->Information<<Global->File_Name.To_UTF8()<<": C2PA, signed"<<endl;
     Handler->PerFile_Information<<"C2PA, signed"<<endl;
+    return true;
 }

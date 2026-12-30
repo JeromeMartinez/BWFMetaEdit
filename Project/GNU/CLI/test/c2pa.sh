@@ -180,9 +180,11 @@ expect_status "signed-again" "Trusted"
 
 # signing error, the file must not be changed
 cp "${test}/original.wav" "${test}/badkey.wav"
-run_bwfmetaedit ${sign} --C2PA-Sign-Key="${test}/ca.pem" "${test}/badkey.wav"
-check_failure || error "${test}/badkey" "signing succeeded"
-cmp -s "${test}/original.wav" "${test}/badkey.wav" || error "${test}/badkey" "file modified"
+for key in ca.pem ca.key ; do # not a key, key of another certificate
+    run_bwfmetaedit ${sign} --C2PA-Sign-Key="${test}/${key}" --IART="other" "${test}/badkey.wav"
+    check_failure || error "${test}/badkey/${key}" "signing succeeded"
+    cmp -s "${test}/original.wav" "${test}/badkey.wav" || error "${test}/badkey/${key}" "file modified"
+done
 [ ! -e "${test}/badkey.wav.c2pasign.tmp" ] || error "${test}/badkey" "temporary file not removed"
 
 rm -fr "${test}"

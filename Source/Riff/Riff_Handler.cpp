@@ -964,6 +964,16 @@ bool Riff_Handler::Save()
         return false;
     }
 
+    #if defined(ENABLE_C2PA)
+    //C2PA signing, checked before any modification of the file. In case of issue the manifest is still staged
+    C2PA_Signing Signing;
+    if (!C2PA_SignManifestJson.empty() && !(Chunks->Global->C2PA && C2PA_Reject))
+    {
+        if (!Signing.Prepare(this, Chunks->Global))
+            return false;
+    }
+    #endif // defined(ENABLE_C2PA)
+
     //Encoding
     if (Write_Encoding!=Encoding_Max || Encoding!=Encoding_UTF8)
     {
@@ -1225,7 +1235,7 @@ bool Riff_Handler::Save()
     if (!C2PA_SignManifestJson.empty())
     {
         Chunks->Global->In.Close();
-        C2PA_Sign(this, Chunks->Global);
+        Signing.Sign(this, Chunks->Global);
         C2PA_SignManifestJson.clear(); //One-shot: the manifest is consumed by this Save(), whatever the outcome
     }
     #endif // defined(ENABLE_C2PA)
