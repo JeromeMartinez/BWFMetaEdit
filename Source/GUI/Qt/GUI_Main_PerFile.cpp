@@ -287,7 +287,7 @@ Q_INVOKABLE bool PerFileModel::visible(const QString& FileName, const QString& F
    // if (Field=="MD5Stored" && (!C->Get(FileName.toStdString(), Field.toStdString()).empty() &&))
    //     toReturn=true;
 
-    //C2PA's Get() never returns an empty string (it returns "No"/"Yes"/"Valid"/"Invalid"), so treat "No" as the empty case here
+    //C2PA's Get() never returns an empty string (it returns "No"/"Yes"/"Trusted"/"Valid..."/"Invalid"), so treat "No" as the empty case here
     if (Field=="C2PA" && !EditMode.value(FileName, false) && C->Get(FileName.toStdString(), Field.toStdString())=="No")
         toReturn=false;
 

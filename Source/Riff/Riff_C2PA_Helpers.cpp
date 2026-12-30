@@ -8,6 +8,7 @@
 #include "c2pa.h"
 #include <cstdlib>
 #include <cstdio>
+#include <cstring>
 
 #include "ZenLib/Ztring.h"
 #include "ZenLib/File.h"
@@ -281,6 +282,59 @@ static intptr_t C2PA_FlushCallback(StreamContext* Context)
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+//Same file name handling as ZenLib (fopen() does not support UTF-8 file names on Windows)
+static FILE* C2PA_FileOpen(const Ztring& FileName, bool Write)
+{
+    #if defined(_WIN32)
+        return _wfopen(FileName.To_Unicode().c_str(), Write?L"wb+":L"rb");
+    #else
+        return fopen(FileName.To_Local().c_str(), Write?"wb+":"rb");
+    #endif
+}
+
+//---------------------------------------------------------------------------
+//The C2PA library handles only RIFF, not RF64 and BW64
+static bool C2PA_IsRiff(FILE* F)
+{
+    char Magic[4];
+    bool ToReturn=fread(Magic, 1, 4, F)==4 && !memcmp(Magic, "RIFF", 4);
+    rewind(F);
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+static string C2PA_LastError()
+{
+    string ToReturn;
+    char* Error=c2pa_error();
+    if (Error)
+    {
+        ToReturn=Error;
+        c2pa_free(Error);
+    }
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+static void C2PA_Error(Riff_Handler* Handler, Riff_Base::global* Global, const string& Message)
+{
+    Handler->Errors<<Global->File_Name.To_UTF8()<<": "<<Message<<endl;
+    Handler->PerFile_Error<<Message<<endl;
+}
+
+//---------------------------------------------------------------------------
+//Verification was requested but could not be done, this must not be seen as a success
+static void C2PA_ValidateError(Riff_Handler* Handler, Riff_Base::global* Global, const string& Message, const char* State="")
+{
+    if (!Global->VerifyC2PA)
+        return;
+
+    Global->C2PA->state=State;
+    Global->C2PA->validationErrors.push_back(Message);
+    C2PA_Error(Handler, Global, "C2PA validation failure, "+Message);
+}
+
+//---------------------------------------------------------------------------
 static string Json_EscapeString(const string& Value)
 {
     string Result;
@@ -392,9 +446,14 @@ static C2paContext* C2PA_ContextNew(const string& UserAnchorsPem, const string& 
 
         string SettingsJson="{\"trust\":{"+TrustFields+"}}";
 
-        if (c2pa_settings_update_from_string(Settings, SettingsJson.c_str(), "json")==0)
-            c2pa_context_builder_set_settings(Builder, Settings);
+        bool SettingsOk=c2pa_settings_update_from_string(Settings, SettingsJson.c_str(), "json")==0
+                     && c2pa_context_builder_set_settings(Builder, Settings)==0;
         c2pa_free(Settings);
+        if (!SettingsOk)
+        {
+            c2pa_free(Builder);
+            return NULL;
+        }
     }
 
     return c2pa_context_builder_build(Builder);
@@ -406,18 +465,35 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
     if (!C2PA_Available() || !Handler || !Global || !Global->C2PA)
         return;
 
-    string FileName=Global->File_Name.To_UTF8();
-    if (FileName.empty())
+    if (Global->File_Name.empty())
         return;
 
+    Global->C2PA->state.clear();
+    Global->C2PA->validationErrors.clear();
+    Global->C2PA->validationWarnings.clear();
+
     C2PA_FileStreamContext FileContext;
-    FileContext.F=fopen(FileName.c_str(), "rb");
+    FileContext.F=C2PA_FileOpen(Global->File_Name, false);
     if (!FileContext.F)
+    {
+        C2PA_ValidateError(Handler, Global, "unable to open the file");
         return;
+    }
+    if (!C2PA_IsRiff(FileContext.F))
+    {
+        C2PA_ValidateError(Handler, Global, "RF64 and BW64 files are not supported by the C2PA library");
+        fclose(FileContext.F);
+        return;
+    }
 
     C2paContext* Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors_Default);
     if (!Context)
     {
+        string Message="unable to configure the C2PA library: "+C2PA_LastError();
+        if (Global->VerifyC2PA)
+            C2PA_ValidateError(Handler, Global, Message);
+        else
+            C2PA_Error(Handler, Global, "C2PA, "+Message); //The manifest can not be read, even if verification is not requested
         fclose(FileContext.F);
         return;
     }
@@ -455,19 +531,13 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
             return;
         }
 
+        bool HasState=false;
         char* DetailedJson=c2pa_reader_detailed_json(Reader);
         if (DetailedJson)
         {
             json_value_s* ParsedJson=json_parse(DetailedJson, strlen(DetailedJson));
             if (ParsedJson)
             {
-                Global->C2PA->validationErrors.clear();
-                Global->C2PA->validationWarnings.clear();
-
-                bool HasSuccess=false;
-                bool HasSignatureStatus=false;
-                bool HasSignatureValidated=false;
-
                 if (ParsedJson->type==json_type_object)
                 {
                     const json_object_s* RootJsonObject=json_value_as_object(const_cast<json_value_s*>(ParsedJson));
@@ -482,11 +552,11 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
                             if (ElementName=="validation_state")
                             {
                                 json_string_s* ElementValue=json_value_as_string(Element->value);
-                                if (ElementValue && string(ElementValue->string)!="Invalid")
+                                string State=(ElementValue && ElementValue->string)?ElementValue->string:"";
+                                if (State=="Trusted" || State=="Valid" || State=="Invalid")
                                 {
-                                    HasSuccess=true;
-                                    HasSignatureStatus=true;
-                                    HasSignatureValidated=true;
+                                    Global->C2PA->state=State;
+                                    HasState=true;
                                 }
                             }
                             else if (ElementName=="validation_results")
@@ -519,12 +589,6 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
                     }
                 }
 
-                if (HasSuccess)
-                    Global->C2PA->valid=true;
-
-                if (HasSignatureStatus)
-                    Global->C2PA->signatureValid=HasSignatureValidated;
-
                 for (size_t Pos=0; Pos<Global->C2PA->validationErrors.size(); Pos++)
                 {
                     Handler->Errors << Global->File_Name.To_UTF8() << ": C2PA validation failure, " << Global->C2PA->validationErrors[Pos] << endl;
@@ -541,9 +605,13 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
 
             c2pa_free(DetailedJson);
         }
+        if (!HasState)
+            C2PA_ValidateError(Handler, Global, "unable to get the validation status", "Invalid");
 
         c2pa_free(Reader);
     }
+    else
+        C2PA_ValidateError(Handler, Global, "unable to read the manifest: "+C2PA_LastError(), "Invalid");
 
     c2pa_free(Context);
     fclose(FileContext.F);
@@ -563,6 +631,21 @@ void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
     {
         Handler->Errors<<FileName<<": C2PA signing, missing algorithm, certificate or private key (see --C2PA-Sign-Algorithm=, --C2PA-Sign-Certificate= and --C2PA-Sign-Key=)"<<endl;
         Handler->PerFile_Error<<"C2PA signing, missing algorithm, certificate or private key (see --C2PA-Sign-Algorithm=, --C2PA-Sign-Certificate= and --C2PA-Sign-Key=)"<<endl;
+        return;
+    }
+
+    //The file may have been converted to RF64 or BW64 by the previous write
+    FILE* F=C2PA_FileOpen(Global->File_Name, false);
+    if (!F)
+    {
+        C2PA_Error(Handler, Global, "C2PA signing, unable to open the file");
+        return;
+    }
+    bool IsRiff=C2PA_IsRiff(F);
+    fclose(F);
+    if (!IsRiff)
+    {
+        C2PA_Error(Handler, Global, "C2PA signing, RF64 and BW64 files are not supported by the C2PA library");
         return;
     }
 
@@ -650,11 +733,11 @@ void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
 
     //Signing the just-written and closed file into a new temporary file
     Ztring RealName=File_RealName(Global->File_Name);
-    string TempFileName=RealName.To_UTF8()+".c2pasign.tmp";
+    Ztring TempFileName=RealName+__T(".c2pasign.tmp");
     C2PA_FileStreamContext SourceContext;
-    SourceContext.F=fopen(FileName.c_str(), "rb");
+    SourceContext.F=C2PA_FileOpen(Global->File_Name, false);
     C2PA_FileStreamContext DestContext;
-    DestContext.F=SourceContext.F?fopen(TempFileName.c_str(), "wb+"):NULL;
+    DestContext.F=SourceContext.F?C2PA_FileOpen(TempFileName, true):NULL;
 
     if (!SourceContext.F || !DestContext.F)
     {
@@ -669,7 +752,7 @@ void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
         c2pa_free(Context);
         return;
     }
-    File_CopyAttributes(RealName, Ztring().From_UTF8(TempFileName));
+    File_CopyAttributes(RealName, TempFileName);
 
     C2paStream* SourceStream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&SourceContext), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL);
     C2paStream* DestStream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&DestContext), C2PA_ReadCallback, C2PA_SeekCallback, C2PA_WriteCallback, C2PA_FlushCallback);
@@ -684,7 +767,7 @@ void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
     if (DestStream)
         c2pa_release_stream(DestStream);
     fclose(SourceContext.F);
-    fclose(DestContext.F);
+    bool DestIsComplete=fclose(DestContext.F)==0; //Remaining buffered data is written here, this may fail (e.g. disk full)
 
     c2pa_free(Builder);
     c2pa_free(Signer);
@@ -697,17 +780,32 @@ void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
         Handler->PerFile_Error<<"C2PA signing failed: "<<(Error?Error:"")<<endl;
         if (Error)
             c2pa_free(Error);
-        File::Delete(Ztring().From_UTF8(TempFileName));
+        File::Delete(TempFileName);
 
         return;
     }
-
-    //Replacing the original file with the signed one, mirroring Riff_Base::Write's temp-file rename
-    if (!File::Delete(RealName) || !File::Move(Ztring().From_UTF8(TempFileName), RealName))
+    if (!DestIsComplete)
     {
-        Handler->Errors<<FileName<<": C2PA signing, unable to replace the original file with the signed file"<<endl;
-        Handler->PerFile_Error<<"C2PA signing, unable to replace the original file with the signed file"<<endl;
+        C2PA_Error(Handler, Global, "C2PA signing, unable to write the signed file");
+        File::Delete(TempFileName);
         return;
+    }
+
+    //Replacing the original file with the signed one. The first attempt replaces it in one operation where the
+    //system permits it, else (e.g. Windows) the original file must be deleted first
+    if (!File::Move(TempFileName, RealName))
+    {
+        if (!File::Delete(RealName))
+        {
+            C2PA_Error(Handler, Global, "C2PA signing, unable to replace the original file with the signed file");
+            File::Delete(TempFileName);
+            return;
+        }
+        if (!File::Move(TempFileName, RealName))
+        {
+            C2PA_Error(Handler, Global, "C2PA signing, unable to rename the signed file, it is available as "+TempFileName.To_UTF8());
+            return;
+        }
     }
 
     Handler->Information<<FileName<<": C2PA, signed"<<endl;

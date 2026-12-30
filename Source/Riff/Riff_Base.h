@@ -396,8 +396,7 @@ public:
         {
             bool present;
             #if defined(ENABLE_C2PA)
-            bool valid;
-            bool signatureValid;
+            string state; //"Trusted", "Valid" (signer is not in the trust list), "Invalid", or empty if not verified
             string manifest;
             vector<string> validationErrors;
             vector<string> validationWarnings;
@@ -406,10 +405,6 @@ public:
             chunk_C2PA()
             {
                 present=false;
-                #if defined(ENABLE_C2PA)
-                valid=false;
-                signatureValid=false;
-                #endif // defined(ENABLE_C2PA)
             }
         };
 

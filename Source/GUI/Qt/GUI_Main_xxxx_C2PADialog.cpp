@@ -291,10 +291,15 @@ QLabel* GUI_Main_xxxx_C2PADialog::Build_StatusBanner ()
         Text=QString(QChar(0x26A0))+" "+tr("A C2PA chunk is present, but its manifest could not be read.");
         Color=GUI_Colors::Warning();
     }
-    else if (Status=="Valid")
+    else if (Status=="Trusted")
     {
-        Text=QString(QChar(0x2714))+" "+tr("Signature is valid");
+        Text=QString(QChar(0x2714))+" "+tr("Signature is valid and the signer is trusted");
         Color=GUI_Colors::Success();
+    }
+    else if (Status.compare(0, 5, "Valid")==0)
+    {
+        Text=QString(QChar(0x26A0))+" "+tr("Signature is valid, but the signer is not in the trust list");
+        Color=GUI_Colors::Warning();
     }
     else if (Status=="Invalid")
     {
@@ -491,7 +496,7 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Summary ()
     {
         if (Status!="No")
         {
-            QLabel* Hint=new QLabel(tr("Verify that the C2PA library (libc2pa_c) is installed and reachable by this application."));
+            QLabel* Hint=new QLabel(tr("The manifest may be damaged, or the file format may not be supported by the C2PA library (RF64 and BW64 files are not supported)."));
             Hint->setWordWrap(true);
             Hint->setStyleSheet("color: "+GUI_Colors::Neutral()+";");
             Layout->addWidget(Hint);

@@ -1339,8 +1339,8 @@ string Riff_Handler::Get_Internal(const string &Field)
         if (Chunks->Global->C2PA)
         {
             #if defined(ENABLE_C2PA)
-            if (VerifyC2PA && C2PA_Available())
-                return (Chunks->Global->C2PA->valid && Chunks->Global->C2PA->signatureValid)?"Valid":"Invalid";
+            if (VerifyC2PA && !Chunks->Global->C2PA->state.empty())
+                return Chunks->Global->C2PA->state=="Valid"?"Valid (signer not trusted)":Chunks->Global->C2PA->state;
             #endif // defined(ENABLE_C2PA)
             return "Yes";
         }
