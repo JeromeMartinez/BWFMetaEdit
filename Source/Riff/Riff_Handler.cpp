@@ -673,6 +673,12 @@ bool Riff_Handler::Open_Internal(const string &FileName)
             PerFile_Information<<"no-padding correction"<<endl;
         }
 
+        if (Chunks->Global->Padding_IsNotNull)
+        {
+            Warnings<<Chunks->Global->File_Name.To_UTF8()<<": padding byte is not null"<<endl;
+            PerFile_Warning<<"padding byte is not null"<<endl;
+        }
+
         if (Chunks->Global->RF64DataSize_IsCorrected)
         {
             Information<<Chunks->Global->File_Name.To_UTF8()<<": rf64 data size correction"<<endl;
@@ -862,7 +868,6 @@ bool Riff_Handler::Open_Internal(const string &FileName)
                         <<"however, the data chunk is not aligned to a multiple of "
                         <<channelCount*bitsPerSample<<" ("<<channelCount<<"*"<<bitsPerSample << ").";
                 Warnings<<Chunks->Global->File_Name.To_UTF8()<<": "<<Message.str()<<endl;
-                PerFile_Warning.str(string());
                 PerFile_Warning<<Message.str()<<endl;
             }
         }

@@ -41,6 +41,22 @@ static bool Write_Blocks (File &F, const int8u* Data, size_t Size)
     return true;
 }
 
+// Check if there is a plausible chunk header at the specified position (file position is not kept)
+static bool Is_Chunk_Header (File &F, int64u Position)
+{
+    int64u File_Size=F.Size_Get();
+    if (Position+8>File_Size)
+        return false;
+    int8u Temp[8];
+    if (!F.GoTo(Position) || F.Read(Temp, 8)<8)
+        return false;
+    for (size_t Pos=0; Pos<4; Pos++)
+        if (Temp[Pos]<0x20 || Temp[Pos]>0x7E)
+            return false;
+    int32u Size=LittleEndian2int32u(Temp+4);
+    return Size==0xFFFFFFFF || Position+8+Size<=File_Size; //0xFFFFFFFF is for RF64/BW64
+}
+
 //***************************************************************************
 // Constructor/Destructor
 //***************************************************************************
@@ -110,7 +126,8 @@ void Riff_Base::Read (chunk &Chunk_In)
     bool File_in_Chunk_Content_HasPadding=false;
     if (Chunk.Content.Size%2)
     {
-        Global->In.GoTo(Chunk.File_In_Position+Chunk.Header.Size+Chunk.Content.Size);
+        const int64u Padding_Pos=Chunk.File_In_Position+Chunk.Header.Size+Chunk.Content.Size;
+        Global->In.GoTo(Padding_Pos);
         int8u Temp[1];
         if (Global->In.Position_Get()==Global->In.Size_Get())
             Temp[0]='A'; //Malformed
@@ -127,6 +144,14 @@ void Riff_Base::Read (chunk &Chunk_In)
         //SleeperThread::msleep(20);
         if ((Temp[0]<'A' || Temp[0]>'z') && Temp[0]!=' ')
             File_in_Chunk_Content_HasPadding=true;
+        else if (Padding_Pos<Global->In.Size_Get()
+              && !Is_Chunk_Header(Global->In, Padding_Pos)
+              && (Padding_Pos+1==Global->In.Size_Get() || Is_Chunk_Header(Global->In, Padding_Pos+1)))
+        {
+            //The byte is not the first byte of a chunk name, this is a padding byte with a wrong value (it is set to null if the file is saved)
+            File_in_Chunk_Content_HasPadding=true;
+            Global->Padding_IsNotNull=true;
+        }
         else
         {
             if (!Global->NoPadding_Accept)
