@@ -4,6 +4,7 @@ bin_PROGRAMS = bwfmetaedit
 bwfmetaedit_SOURCES = \
     ../../../Source/CLI/CLI_Help.cpp \
     ../../../Source/CLI/CLI_Main.cpp \
+    ../../../Source/CLI/CLI_Split.cpp \
     ../../../Source/CLI/CommandLine_Parser.cpp \
     ../../../Source/Common/Common_About.cpp \
     ../../../Source/Common/Codes.cpp \
@@ -63,4 +64,4 @@ AM_CXXFLAGS = -std=c++11
 
 AM_TESTS_FD_REDIRECT = 9>&2
 
-TESTS = test/version.sh test/metadata.sh test/overwrite.sh test/null.sh test/gap.sh test/xmloutput.sh test/bw64.sh
+TESTS = test/version.sh test/metadata.sh test/overwrite.sh test/null.sh test/gap.sh test/split.sh test/xmloutput.sh test/bw64.sh

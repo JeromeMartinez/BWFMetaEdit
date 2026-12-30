@@ -19,6 +19,7 @@
 //---------------------------------------------------------------------------
 #include "CLI/CommandLine_Parser.h"
 #include "CLI/CLI_Help.h"
+#include "CLI/CLI_Split.h"
 #include "Common/Core.h"
 
 #if defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
@@ -35,6 +36,7 @@ using namespace std;
 
 //---------------------------------------------------------------------------
 extern ZtringList In_Core_File_List;
+extern string Split_Mode;
 //---------------------------------------------------------------------------
 
 //***************************************************************************
@@ -150,6 +152,19 @@ int main(int argc, char* argv[])
     #ifdef _WIN32
     LocalFree(ArgvW);
     #endif
+
+    //Split, input files are not modified and other options are ignored
+    if (!Split_Mode.empty() && !Files.empty())
+    {
+        bool IsOK=true;
+        for (size_t Pos=0; Pos<Files.size(); Pos++)
+            if (!Split_ByCue(Files[Pos].To_UTF8()))
+                IsOK=false;
+        #if defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
+        C2PA_Unload();
+        #endif // defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
+        return IsOK?0:1;
+    }
 
     //Parsing
     C.Menu_File_Open_Files_Begin();

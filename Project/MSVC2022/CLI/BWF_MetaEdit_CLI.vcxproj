@@ -178,6 +178,7 @@
   <ItemGroup>
     <ClCompile Include="..\..\..\Source\CLI\CLI_Help.cpp" />
     <ClCompile Include="..\..\..\Source\CLI\CLI_Main.cpp" />
+    <ClCompile Include="..\..\..\Source\CLI\CLI_Split.cpp" />
     <ClCompile Include="..\..\..\Source\CLI\CommandLine_Parser.cpp" />
     <ClCompile Include="..\..\..\Source\Common\Common_About.cpp" />
     <ClCompile Include="..\..\..\Source\Common\Core.cpp" />
@@ -230,6 +231,7 @@
   </ItemGroup>
   <ItemGroup>
     <ClInclude Include="..\..\..\Source\CLI\CLI_Help.h" />
+    <ClInclude Include="..\..\..\Source\CLI\CLI_Split.h" />
     <ClInclude Include="..\..\..\Source\CLI\CommandLine_Parser.h" />
     <ClInclude Include="..\..\..\Source\Common\Common_About.h" />
     <ClInclude Include="..\..\..\Source\Common\Core.h" />

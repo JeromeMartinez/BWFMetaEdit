@@ -33,6 +33,7 @@ using namespace ZenLib;
 
 //---------------------------------------------------------------------------
 ZtringList In_Core_File_List;
+string Split_Mode;
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
@@ -168,6 +169,7 @@ int Parse(Core &C, string &Argument)
     OPTION("--md5-embed",                                   MD5_Embed)
 
     OPTION("--remove-chunks=",                              Chunks_Remove)
+    OPTION("--split=",                                      Split)
     #if defined(ENABLE_C2PA)
     OPTION("--out-c2pa-json",                               Out_C2PA_JSON)
     OPTION("--out-c2pa=",                                   Out_C2PA_File)
@@ -980,6 +982,20 @@ CL_OPTION(MD5_Embed_Overwrite)
 //***************************************************************************
 // Options - Others
 //***************************************************************************
+
+//---------------------------------------------------------------------------
+CL_OPTION(Split)
+{
+    //Form : --split=(Mode)
+    Split_Mode.assign(Argument, 8, std::string::npos);
+    if (Split_Mode!="cue")
+    {
+        std::cerr<<"Unknown mode for --split=, must be cue"<<std::endl;
+        return 1;
+    }
+
+    return -2; //Continue
+}
 
 //---------------------------------------------------------------------------
 CL_OPTION(Chunks_Remove)

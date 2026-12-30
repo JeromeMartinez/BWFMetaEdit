@@ -17,6 +17,7 @@ get_filename_component(SOURCE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../Source" 
 
 set(HEADERS
     ${SOURCE_DIR}/CLI/CLI_Help.h
+    ${SOURCE_DIR}/CLI/CLI_Split.h
     ${SOURCE_DIR}/CLI/CommandLine_Parser.h
     ${SOURCE_DIR}/Common/Common_About.h
     ${SOURCE_DIR}/Common/Codes.h
@@ -54,6 +55,7 @@ set(HEADERS
 set(SOURCES
     ${SOURCE_DIR}/CLI/CLI_Help.cpp
     ${SOURCE_DIR}/CLI/CLI_Main.cpp
+    ${SOURCE_DIR}/CLI/CLI_Split.cpp
     ${SOURCE_DIR}/CLI/CommandLine_Parser.cpp
     ${SOURCE_DIR}/Common/Common_About.cpp
     ${SOURCE_DIR}/Common/Codes.cpp
