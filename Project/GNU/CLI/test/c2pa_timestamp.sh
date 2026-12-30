@@ -110,6 +110,15 @@ for option in --IART=artist "" ; do
     expect_stderr "none" "there is no timestamp in the signature"
 done
 
+# the 2 previous signatures are timestamped with the new one, only once
+for count in 2 0 ; do
+    expect_success "later" ${certificate} --C2PA-Sign-Key="${test}/signer.key" "${test}/none.wav"
+    expect_manifest "later" "${test}/none.wav" <<EOF
+assert set(assertions(0).get("c2pa.time-stamp", {})) == {i["label"] for i in m[1:1 + ${count}]}, created(0)
+assert ("c2pa.time-stamp" in created(0)) == bool(${count}), created(0)
+EOF
+done
+
 # no request to a host which is in the content of the file. The result of the signature depends on the version of the library
 python3 - "${original}" "${test}/remote.wav" "http://127.0.0.1:$(<"${test}/port")/remote.c2pa" <<'EOF'
 import struct, sys

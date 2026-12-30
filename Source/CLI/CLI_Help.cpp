@@ -244,7 +244,8 @@ std::string Help()
     ToDisplay<<"--C2PA-Sign-Description= Description of the declared action, or of the modification of the metadata if"<<std::endl;
     ToDisplay<<"                        no action is declared (e.g. reason of the modification)"<<std::endl;
     ToDisplay<<"--C2PA-Sign-TA-URL=     RFC3161 timestamp authority URL. Without a timestamp, the signature is not valid"<<std::endl;
-    ToDisplay<<"                        after the end of the certificate"<<std::endl;
+    ToDisplay<<"                        after the end of the certificate. The previous signatures without timestamp"<<std::endl;
+    ToDisplay<<"                        (e.g. done offline) are also timestamped, except with --C2PA-Sign-Sidecar"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Identity-Certificate= Path to the PEM certificate (chain) of the person or the organization which"<<std::endl;
     ToDisplay<<"                        confirms the content of the manifest, in addition to the signer (CAWG identity),"<<std::endl;
     ToDisplay<<"                        e.g. a S/MIME certificate with a validated organization"<<std::endl;

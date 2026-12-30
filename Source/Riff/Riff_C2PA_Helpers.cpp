@@ -688,9 +688,9 @@ static string C2PA_AllowedHosts(const string& TA_URL)
 }
 
 //---------------------------------------------------------------------------
-//CreatedLabels: assertions which are always attributed to the signer, JSON content of an array
+//IngredientIsCreated: the source of the signed file is attributed to the signer
 //Signer: signer for external manifests, it belongs to the context (it is deleted in case of error)
-static C2paContext* C2PA_ContextNew(Riff_Handler* Handler, const string& CreatedLabels=string(), C2paSigner* Signer=NULL)
+static C2paContext* C2PA_ContextNew(Riff_Handler* Handler, bool IngredientIsCreated=false, C2paSigner* Signer=NULL)
 {
     C2paContextBuilder* Builder=c2pa_context_builder_new();
     if (!Builder)
@@ -708,10 +708,9 @@ static C2paContext* C2PA_ContextNew(Riff_Handler* Handler, const string& Created
     C2paSettings* Settings=c2pa_settings_new();
     if (Settings)
     {
-        string SettingsJson="{\"core\":{\"allowed_network_hosts\":["+C2PA_AllowedHosts(Handler->C2PA_SignTA_URL)+"]},"+C2PA_TrustSettings(Handler, Settings);
-        if (!CreatedLabels.empty())
-            SettingsJson+=",\"builder\":{\"created_assertion_labels\":["+CreatedLabels+"]}";
-        SettingsJson+='}';
+        //The previous signatures without timestamp (e.g. done offline) are timestamped at the same time as the new one
+        string SettingsJson="{\"core\":{\"allowed_network_hosts\":["+C2PA_AllowedHosts(Handler->C2PA_SignTA_URL)+"]},"+C2PA_TrustSettings(Handler, Settings)+
+                            ",\"builder\":{\"auto_timestamp_assertion\":{\"enabled\":true},\"created_assertion_labels\":[\"c2pa.time-stamp\""+(IngredientIsCreated?",\"c2pa.ingredient\"":"")+"]}}";
 
         bool SettingsOk=c2pa_settings_update_from_string(Settings, SettingsJson.c_str(), "json")==0
                      && c2pa_context_builder_set_settings(Builder, Settings)==0;
@@ -2433,7 +2432,7 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, Rif
     bool HasSigner=Signer!=NULL;
     if (HasSigner)
     {
-        Context=C2PA_ContextNew(Handler, Definition.HasIngredients?"":"\"c2pa.ingredient\"", Handler->C2PA_SignSidecar?Signer:NULL);
+        Context=C2PA_ContextNew(Handler, !Definition.HasIngredients, Handler->C2PA_SignSidecar?Signer:NULL);
         if (Handler->C2PA_SignSidecar)
             Signer=NULL; //It belongs to the context
     }
