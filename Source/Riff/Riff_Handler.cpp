@@ -42,6 +42,23 @@ using namespace ZenLib;
 const Ztring Riff_Handler_EmptyZtring_Const; //Use it when we can't return a reference to a true Ztring, const version
 //---------------------------------------------------------------------------
 
+//---------------------------------------------------------------------------
+// Windows code page written in the CSET chunk, 0 if there is none
+static int16u CodePage_Get(Riff_Encoding Encoding)
+{
+    switch (Encoding)
+    {
+        case Encoding_UTF8  : return 65001;
+        case Encoding_CP437 : return 437;
+        case Encoding_CP850 : return 850;
+        case Encoding_CP858 : return 858;
+        case Encoding_CP1252: return 1252;
+        case Encoding_8859_1: return 28591;
+        case Encoding_8859_2: return 28592;
+        default             : return 0;
+    }
+}
+
 //***************************************************************************
 // Const
 //***************************************************************************
@@ -959,9 +976,16 @@ bool Riff_Handler::Save()
         return false;
     }
 
+    //The code page is written if it is not the one in the file, even without any other modification
+    int16u CodePage=Write_CodePage?CodePage_Get(Encoding):0;
+    bool CodePage_IsModified=CodePage && (!Chunks->Global->CSET || Chunks->Global->CSET->codePage!=CodePage);
+
     if (IsReadOnly_Get_Internal())
     {
-        Errors<<Chunks->Global->File_Name.To_UTF8()<<": Is read only"<<endl;
+        if (CodePage_IsModified || IsModified_Get_Internal())
+            Errors<<Chunks->Global->File_Name.To_UTF8()<<": Is read only"<<endl;
+        else
+            Information<<Chunks->Global->File_Name.To_UTF8()<<": Nothing to do"<<endl;
         return false;
     }
 

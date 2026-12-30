@@ -27,6 +27,18 @@ for mode in 640 600 664 ; do
     [ ! -e "${testfile}.tmp" ] || error "${test}/${mode}" "temporary file not removed"
 done
 
+# read only file: it can be read without error, and is not modified
+testfile="${test}/readonly.wav"
+cp "${test}/original.wav" "${testfile}"
+chmod 440 "${testfile}"
+if [ ! -w "${testfile}" ] ; then # permissions are ignored for the administrator
+    run_bwfmetaedit --out-core "${testfile}" || error "${test}/readonly" "error without modification"
+    for option in --IART=artist --write-encoding ; do
+        run_bwfmetaedit ${option} "${testfile}" && error "${test}/readonly${option}" "modification accepted"
+        cmp -s "${test}/original.wav" "${testfile}" || error "${test}/readonly${option}" "file modified"
+    done
+fi
+
 # symbolic links are kept, the target is modified: same directory, other directory, link to a link
 cp "${test}/original.wav" "${test}/target.wav"
 chmod 640 "${test}/target.wav"
