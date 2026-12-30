@@ -137,6 +137,7 @@ GUI_Main_xxxx_C2PADialog::GUI_Main_xxxx_C2PADialog(Core* _C, const std::string &
     FileName=FileName_;
     Status=C->Get(FileName, "C2PA");
     Manifest=C->Get(FileName, "c2pajson");
+    ExternalName=C->Get(FileName, "C2PAFile");
     Writable=Writable_;
     //SignManifestPath is only known for the lifetime of the dialog instance that just imported a file (set in
     //OnMenu_Import); reopening the dialog on an already-staged file still detects the staged state (via
@@ -159,15 +160,15 @@ GUI_Main_xxxx_C2PADialog::GUI_Main_xxxx_C2PADialog(Core* _C, const std::string &
     {
         Dialog->addButton(Create, QDialogButtonBox::ActionRole);
         Dialog->addButton(Import, QDialogButtonBox::ActionRole);
-        bool HasSigningCredentials=!C->C2PA_SignCertificate.empty() && !C->C2PA_SignPrivateKey.empty();
-        Create->setEnabled(HasSigningCredentials);
-        Import->setEnabled(HasSigningCredentials);
-        if (!HasSigningCredentials)
-        {
-            QString Tip=tr("Configure a signing certificate and private key in Preferences → C2PA first.");
-            Create->setToolTip(Tip);
-            Import->setToolTip(Tip);
-        }
+        QString Tip;
+        if (C->C2PA_SignCertificate.empty() || C->C2PA_SignPrivateKey.empty())
+            Tip=tr("Configure a signing certificate and private key in Preferences → C2PA first.");
+        else if (Storage_Get(C, FileName)==Storage_None)
+            Tip=tr("The manifest in this file can not be replaced, because the file is read only or is a RF64 or BW64 file.");
+        Create->setEnabled(Tip.isEmpty());
+        Import->setEnabled(Tip.isEmpty());
+        Create->setToolTip(Tip);
+        Import->setToolTip(Tip);
         Dialog->addButton(ClearImport, QDialogButtonBox::ActionRole);
     }
     connect(Dialog, SIGNAL(rejected()), this, SLOT(reject()));
@@ -188,7 +189,7 @@ GUI_Main_xxxx_C2PADialog::GUI_Main_xxxx_C2PADialog(Core* _C, const std::string &
     RawText->setReadOnly(true);
     static const int MaxSize=0x100000;
     if (Manifest.empty())
-        RawText->setPlainText(Status=="No"?tr("No C2PA manifest present in this file."):tr("A C2PA chunk is present, but its manifest could not be read."));
+        RawText->setPlainText(Status=="No"?tr("No C2PA manifest present in this file."):tr("A C2PA manifest is present, but it could not be read."));
     else if (Manifest.size()<MaxSize)
         RawText->setPlainText(QString::fromUtf8(Manifest.c_str()));
     else
@@ -272,7 +273,8 @@ void GUI_Main_xxxx_C2PADialog::OnMenu_Import ()
         return;
     }
 
-    C->Set(FileName, "C2PASignManifest", Content);
+    storage Storage=Storage_Get(C, FileName);
+    Stage(C, FileName, Content, Storage==Storage_External || Storage==Storage_ExternalOnly);
     SignManifestPath=FileNameQ.toStdString();
     Update_PendingBanner();
 }
@@ -281,13 +283,32 @@ void GUI_Main_xxxx_C2PADialog::OnMenu_Import ()
 void GUI_Main_xxxx_C2PADialog::OnMenu_Create ()
 {
     QString Title=QFileInfo(QString::fromUtf8(FileName.c_str())).fileName();
+    storage Storage=Storage_Get(C, FileName);
     string SignManifest_New, SignManifest_KeepHistory;
-    if (!Create_Form(this, &Title, 1, Status=="No"?0:1, SignManifest_New, SignManifest_KeepHistory))
+    if (!Create_Form(this, &Title, 1, Status=="No"?0:1, Storage, SignManifest_New, SignManifest_KeepHistory))
         return;
 
-    C->Set(FileName, "C2PASignManifest", SignManifest_KeepHistory.empty()?SignManifest_New:SignManifest_KeepHistory);
+    Stage(C, FileName, SignManifest_KeepHistory.empty()?SignManifest_New:SignManifest_KeepHistory, Storage==Storage_External || Storage==Storage_ExternalOnly);
     SignManifestPath.clear();
     Update_PendingBanner();
+}
+
+//---------------------------------------------------------------------------
+GUI_Main_xxxx_C2PADialog::storage GUI_Main_xxxx_C2PADialog::Storage_Get (Core* C, const string &FileName)
+{
+    bool IsRequired=C->Get(FileName, "C2PASignSidecar")=="Required";
+    if (!C->Get(FileName, "C2PAFile").empty())
+        return IsRequired?Storage_ExternalOnly:Storage_External;
+    if (C->Get(FileName, "C2PA")!="No")
+        return IsRequired?Storage_None:Storage_FileOnly;
+    return IsRequired?Storage_ExternalOnly:Storage_File;
+}
+
+//---------------------------------------------------------------------------
+void GUI_Main_xxxx_C2PADialog::Stage (Core* C, const string &FileName, const string &SignManifest, bool IsExternal)
+{
+    C->Set(FileName, "C2PASignSidecar", IsExternal?"Yes":string());
+    C->Set(FileName, "C2PASignManifest", SignManifest);
 }
 
 //---------------------------------------------------------------------------
@@ -296,14 +317,17 @@ int GUI_Main_xxxx_C2PADialog::Create_ForAllFiles (Core* C, QWidget* parent)
     //Files which can be signed
     vector<string> FileNames=C->FileNames_Get();
     vector<string> Files_New, Files_Signed;
+    size_t Counts[Storage_None]={};
     for (size_t Pos=0; Pos<FileNames.size(); Pos++)
     {
-        if (!C->IsValid_Get(FileNames[Pos]) || C->IsReadOnly_Get(FileNames[Pos]))
+        if (!C->IsValid_Get(FileNames[Pos]))
             continue;
-        if (C->Get(FileNames[Pos], "C2PA")=="No")
-            Files_New.push_back(FileNames[Pos]);
-        else if (!C->C2PA_Reject)
-            Files_Signed.push_back(FileNames[Pos]);
+        storage Storage=Storage_Get(C, FileNames[Pos]);
+        bool IsSigned=C->Get(FileNames[Pos], "C2PA")!="No";
+        if (Storage==Storage_None || (IsSigned && C->C2PA_Reject))
+            continue;
+        Counts[Storage]++;
+        (IsSigned?Files_Signed:Files_New).push_back(FileNames[Pos]);
     }
     size_t Count=Files_New.size()+Files_Signed.size();
     if (!Count)
@@ -312,14 +336,27 @@ int GUI_Main_xxxx_C2PADialog::Create_ForAllFiles (Core* C, QWidget* parent)
         return 0;
     }
 
-    string SignManifest_New, SignManifest_KeepHistory;
-    if (!Create_Form(parent, NULL, Count, Files_Signed.size(), SignManifest_New, SignManifest_KeepHistory))
-        return 0;
+    //The storage can be chosen if there is at least one file for which it can be chosen
+    storage Storage=Storage_File;
+    if (Counts[Storage_File]+Counts[Storage_External]==0)
+        Storage=Counts[Storage_ExternalOnly]?Storage_ExternalOnly:Storage_FileOnly;
+    else if (Counts[Storage_File]==0)
+        Storage=Storage_External;
 
-    for (size_t Pos=0; Pos<Files_New.size(); Pos++)
-        C->Set(Files_New[Pos], "C2PASignManifest", SignManifest_New);
-    for (size_t Pos=0; Pos<Files_Signed.size(); Pos++)
-        C->Set(Files_Signed[Pos], "C2PASignManifest", SignManifest_KeepHistory.empty()?SignManifest_New:SignManifest_KeepHistory);
+    string SignManifest_New, SignManifest_KeepHistory;
+    if (!Create_Form(parent, NULL, Count, Files_Signed.size(), Storage, SignManifest_New, SignManifest_KeepHistory))
+        return 0;
+    if (SignManifest_KeepHistory.empty())
+        SignManifest_KeepHistory=SignManifest_New;
+
+    vector<string> Files=Files_New;
+    Files.insert(Files.end(), Files_Signed.begin(), Files_Signed.end());
+    for (size_t Pos=0; Pos<Files.size(); Pos++)
+    {
+        storage Current=Storage_Get(C, Files[Pos]);
+        bool IsExternal=Current==Storage_ExternalOnly || (Storage==Storage_External && Current!=Storage_FileOnly);
+        Stage(C, Files[Pos], Pos<Files_New.size()?SignManifest_New:SignManifest_KeepHistory, IsExternal);
+    }
 
     return (int)Count;
 }
@@ -344,7 +381,7 @@ static QJsonObject Create_Action (const QString &Name, const QString &SourceType
 }
 
 //---------------------------------------------------------------------------
-bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, string &SignManifest_New, string &SignManifest_KeepHistory)
+bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, storage &Storage, string &SignManifest_New, string &SignManifest_KeepHistory)
 {
     //Digital source types (IPTC NewsCodes) relevant for audio
     static const struct
@@ -411,6 +448,11 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
         KeepHistory->setChecked(true);
     }
 
+    QCheckBox* External=new QCheckBox(tr("Store the manifest in a separate file (.c2pa)"));
+    External->setChecked(Storage==Storage_External || Storage==Storage_ExternalOnly);
+    External->setEnabled(Storage==Storage_File || Storage==Storage_External);
+    External->setToolTip(tr("The separate file has the same name as the audio file, which is written only if its metadata is modified. It is always used for RF64, BW64 and read only files, and never used for files which already contain a manifest."));
+
     QDialogButtonBox* Buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
     QPushButton* Ok=Buttons->button(QDialogButtonBox::Ok);
 
@@ -454,12 +496,15 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
     L->addLayout(Fields);
     if (KeepHistory)
         L->addWidget(KeepHistory);
+    L->addWidget(External);
     L->addWidget(Warning);
     L->addWidget(Buttons);
     Update();
 
     if (Form.exec()!=QDialog::Accepted)
         return false;
+    if (External->isEnabled())
+        Storage=External->isChecked()?Storage_External:Storage_File;
 
     QJsonObject SignManifest;
     if (Title && !Title->text().trimmed().isEmpty())
@@ -488,7 +533,7 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
 //---------------------------------------------------------------------------
 void GUI_Main_xxxx_C2PADialog::OnMenu_ClearImport ()
 {
-    C->Set(FileName, "C2PASignManifest", string());
+    Stage(C, FileName, string(), false);
     SignManifestPath.clear();
     Update_PendingBanner();
 }
@@ -510,10 +555,10 @@ QLabel* GUI_Main_xxxx_C2PADialog::Build_StatusBanner ()
     else if (Manifest.empty())
     {
         //The chunk is present but its content could not be extracted (eg the C2PA library is missing or failed)
-        Text=QString(QChar(0x26A0))+" "+tr("A C2PA chunk is present, but its manifest could not be read.");
+        Text=QString(QChar(0x26A0))+" "+tr("A C2PA manifest is present, but it could not be read.");
         Color=GUI_Colors::Warning();
     }
-    else if (Status=="Trusted")
+    else if (Status.compare(0, 7, "Trusted")==0)
     {
         Text=QString(QChar(0x2714))+" "+tr("Signature is valid and the signer is trusted");
         Color=GUI_Colors::Success();
@@ -523,7 +568,7 @@ QLabel* GUI_Main_xxxx_C2PADialog::Build_StatusBanner ()
         Text=QString(QChar(0x26A0))+" "+tr("Signature is valid, but the signer is not in the trust list");
         Color=GUI_Colors::Warning();
     }
-    else if (Status=="Invalid")
+    else if (Status.compare(0, 7, "Invalid")==0)
     {
         Text=QString(QChar(0x2716))+" "+tr("Signature is invalid");
         Color=GUI_Colors::Error();
@@ -689,13 +734,11 @@ void GUI_Main_xxxx_C2PADialog::Update_PendingBanner ()
         return;
     }
 
-    if (SignManifestPath.empty())
-        PendingBanner->setText(QString(QChar(0x270D))+" "+tr("A signing manifest is staged and will be applied when this file is saved."));
-    else
-    {
-        QString Base=QFileInfo(QString::fromUtf8(SignManifestPath.c_str())).fileName();
-        PendingBanner->setText(QString(QChar(0x270D))+" "+tr("A signing manifest is staged and will be applied when this file is saved: %1").arg(Base));
-    }
+    bool IsExternal=!C->Get(FileName, "C2PASignSidecar").empty();
+    QString Text=IsExternal?tr("A signing manifest is staged and will be applied when this file is saved, the signed manifest will be in a separate file"):tr("A signing manifest is staged and will be applied when this file is saved");
+    if (!SignManifestPath.empty())
+        Text+=": "+QFileInfo(QString::fromUtf8(SignManifestPath.c_str())).fileName();
+    PendingBanner->setText(QString(QChar(0x270D))+" "+Text);
     PendingBanner->show();
 }
 
@@ -707,6 +750,12 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Summary ()
     Layout->setAlignment(Qt::AlignTop);
 
     Layout->addWidget(Build_StatusBanner());
+    if (!ExternalName.empty())
+    {
+        QLabel* External=new QLabel(tr("The manifest is in a separate file: %1").arg(QFileInfo(QString::fromUtf8(ExternalName.c_str())).fileName()));
+        External->setTextFormat(Qt::PlainText);
+        Layout->addWidget(External);
+    }
 
     PendingBanner=new QLabel();
     PendingBanner->setWordWrap(true);
@@ -718,7 +767,7 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Summary ()
     {
         if (Status!="No")
         {
-            QLabel* Hint=new QLabel(tr("The manifest may be damaged, or the file format may not be supported by the C2PA library (RF64 and BW64 files are not supported)."));
+            QLabel* Hint=new QLabel(tr("The manifest may be damaged, or the file format may not be supported by the C2PA library (RF64 and BW64 files are supported only with an external manifest)."));
             Hint->setWordWrap(true);
             Hint->setStyleSheet("color: "+GUI_Colors::Neutral()+";");
             Layout->addWidget(Hint);

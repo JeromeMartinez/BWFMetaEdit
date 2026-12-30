@@ -324,6 +324,7 @@ Riff_Handler::Riff_Handler ()
     VerifyC2PA=false;
     VerifyC2PA_Force=false;
     C2PA_SignMetadata=false;
+    C2PA_SignSidecar=false;
     #endif // defined(ENABLE_C2PA)
     Bext_DefaultVersion=0;
     Bext_MaxVersion=2;
@@ -677,6 +678,15 @@ bool Riff_Handler::Open_Internal(const string &FileName)
     //Cleanup
     Chunks->Global->In.Close();
 
+    //External C2PA manifest, used only if there is no manifest in the file
+    Ztring C2PA_FileName=File_C2PAName(Chunks->Global->File_Name);
+    if (File_IsValid && !Chunks->Global->C2PA && File::Exists(C2PA_FileName))
+    {
+        Chunks->Global->C2PA=new Riff_Base::global::chunk_C2PA;
+        Chunks->Global->C2PA->present=true;
+        Chunks->Global->C2PA->File_Name=C2PA_FileName;
+    }
+
     //ReadOnly check
     if (!File().Open(Ztring().From_UTF8(FileName), File::Access_Write))
     {
@@ -983,7 +993,12 @@ bool Riff_Handler::Save()
     int16u CodePage=Write_CodePage?CodePage_Get(Encoding):0;
     bool CodePage_IsModified=CodePage && (!Chunks->Global->CSET || Chunks->Global->CSET->codePage!=CodePage);
 
-    if (IsReadOnly_Get_Internal())
+    bool IsExternalOnly=false; //No modification of the file, only a C2PA signature written in an external file
+    #if defined(ENABLE_C2PA)
+    IsExternalOnly=C2PA_SignSidecar && !C2PA_SignManifestJson.empty() && !CodePage_IsModified && !IsModified_Get_Internal(true);
+    #endif // defined(ENABLE_C2PA)
+
+    if (IsReadOnly_Get_Internal() && !IsExternalOnly)
     {
         if (CodePage_IsModified || IsModified_Get_Internal())
             Errors<<Chunks->Global->File_Name.To_UTF8()<<": Is read only"<<endl;
@@ -998,10 +1013,7 @@ bool Riff_Handler::Save()
     if (!C2PA_SignManifestJson.empty() && !(Chunks->Global->C2PA && C2PA_Reject))
     {
         c2pa_operations Operations;
-        string Staged;
-        Staged.swap(C2PA_SignManifestJson); //A staged manifest is not a modification of the metadata
-        Operations.IsModified=IsModified_Get_Internal();
-        Staged.swap(C2PA_SignManifestJson);
+        Operations.IsModified=IsModified_Get_Internal(true);
 
         for (size_t Fields_Pos=0; Fields_Pos<Fields_Max; Fields_Pos++)
             for (size_t Pos=0; Pos<xxxx_Strings_Size[Fields_Pos]; Pos++)
@@ -1056,6 +1068,12 @@ bool Riff_Handler::Save()
 
         if (!Signing.Prepare(this, Chunks->Global, Operations))
             return false;
+
+        if (IsExternalOnly)
+        {
+            Signing.Sign(this, Chunks->Global);
+            return Save_End();
+        }
     }
     #endif // defined(ENABLE_C2PA)
 
@@ -1321,8 +1339,19 @@ bool Riff_Handler::Save()
     {
         Chunks->Global->In.Close();
         Signing.Sign(this, Chunks->Global);
-        C2PA_SignManifestJson.clear(); //One-shot: the manifest is consumed by this Save(), whatever the outcome
     }
+    #endif // defined(ENABLE_C2PA)
+
+    return Save_End();
+}
+
+//---------------------------------------------------------------------------
+bool Riff_Handler::Save_End()
+{
+    #if defined(ENABLE_C2PA)
+    //One-shot: the manifest is consumed by this Save(), whatever the outcome
+    C2PA_SignManifestJson.clear();
+    C2PA_SignSidecar=false;
     #endif // defined(ENABLE_C2PA)
 
     //Loading the new file (we are verifying the integraty of the generated file)
@@ -1358,6 +1387,7 @@ bool Riff_Handler::BackToLastSave()
     Chunks->IsModified_Clear();
     #if defined(ENABLE_C2PA)
     C2PA_SignManifestJson.clear();
+    C2PA_SignSidecar=false;
     #endif // defined(ENABLE_C2PA)
 
     return true;
@@ -1433,11 +1463,19 @@ string Riff_Handler::Get_Internal(const string &Field)
     {
         if (Chunks->Global->C2PA)
         {
+            string State("Yes");
+            string Details;
             #if defined(ENABLE_C2PA)
             if (VerifyC2PA && !Chunks->Global->C2PA->state.empty())
-                return Chunks->Global->C2PA->state=="Valid"?"Valid (signer not trusted)":Chunks->Global->C2PA->state;
+            {
+                State=Chunks->Global->C2PA->state;
+                if (State=="Valid")
+                    Details="signer not trusted";
+            }
             #endif // defined(ENABLE_C2PA)
-            return "Yes";
+            if (!Chunks->Global->C2PA->File_Name.empty())
+                Details+=Details.empty()?"external manifest":", external manifest";
+            return Details.empty()?State:(State+" ("+Details+')');
         }
         else
             return "No";
@@ -1455,6 +1493,12 @@ string Riff_Handler::Get_Internal(const string &Field)
     //Special case - C2PA signing manifest staged for the next Save()
     if (Field=="C2PASignManifest")
         return C2PA_SignManifestJson;
+    if (Field=="C2PASignSidecar") //"Required" if the signed manifest can not be written in the file
+        return Chunks->Global->ds64 || Chunks->Global->Read_Only?"Required":(C2PA_SignSidecar?"Yes":"");
+
+    //Special case - Name of the external C2PA manifest
+    if (Field=="C2PAFile")
+        return Chunks->Global->C2PA?Chunks->Global->C2PA->File_Name.To_UTF8():string();
     #endif // defined(ENABLE_C2PA)
     //Special case - chna (read only, XML representation)
     if (Field=="chna")
@@ -1503,6 +1547,11 @@ bool Riff_Handler::Set_Internal(const string &Field_, const string &Value_, rule
     if (Field=="c2pasignmanifest")
     {
         C2PA_SignManifestJson=Value_;
+        return true;
+    }
+    if (Field=="c2pasignsidecar")
+    {
+        C2PA_SignSidecar=!Value_.empty();
         return true;
     }
     #endif // defined(ENABLE_C2PA)
@@ -3611,7 +3660,7 @@ bool Riff_Handler::IsModified_Get()
 }
 
 //---------------------------------------------------------------------------
-bool Riff_Handler::IsModified_Get_Internal()
+bool Riff_Handler::IsModified_Get_Internal(bool IgnoreC2PA)
 {
     bool ToReturn=false;
     for (size_t Fields_Pos=0; Fields_Pos<Fields_Max; Fields_Pos++)
@@ -3623,8 +3672,10 @@ bool Riff_Handler::IsModified_Get_Internal()
         ToReturn=true;
 
     #if defined(ENABLE_C2PA)
-    if (!C2PA_SignManifestJson.empty())
+    if (!IgnoreC2PA && !C2PA_SignManifestJson.empty())
         ToReturn=true;
+    #else //defined(ENABLE_C2PA)
+    (void)IgnoreC2PA;
     #endif //defined(ENABLE_C2PA)
 
     if (!ToReturn && Chunks)

@@ -138,6 +138,7 @@ CL_OPTION(C2PA_Sign_TA_URL);
 CL_OPTION(C2PA_UserAnchors);
 CL_OPTION(C2PA_TrustList);
 CL_OPTION(C2PA_Sign_Metadata);
+CL_OPTION(C2PA_Sign_Sidecar);
 CL_OPTION(C2PA_Sign_Action);
 CL_OPTION(C2PA_Sign_SourceType);
 CL_OPTION(C2PA_Sign_Description);

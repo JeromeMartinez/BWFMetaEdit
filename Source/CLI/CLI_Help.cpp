@@ -188,7 +188,9 @@ std::string Help()
     ToDisplay<<"--out-C2PA              Display C2PA crJSON manifest and validation status (disable others displays, allows only one input file)"<<std::endl;
     ToDisplay<<"--out-C2PA=             Save C2PA crJSON manifest in specified file ('-' for current display, allows only one input file)"<<std::endl;
     ToDisplay<<"--out-C2PA-json         Save C2PA crJSON manifest in filename.C2PA.json"<<std::endl;
-    ToDisplay<<"--C2PA-Verify           Verify C2PA chunk validity and signature"<<std::endl;
+    ToDisplay<<"--C2PA-Verify           Verify C2PA manifest validity and signature"<<std::endl;
+    ToDisplay<<"                        If there is no manifest in the file, the external manifest is used if there is"<<std::endl;
+    ToDisplay<<"                        one (same name as the file with .c2pa as extension, needed for RF64 and BW64)"<<std::endl;
     ToDisplay<<"--C2PA-Sign             Sign the file with C2PA, applied after all other modifications are written"<<std::endl;
     ToDisplay<<"                        The manifest states that an existing file is opened, and the names of the"<<std::endl;
     ToDisplay<<"                        modified fields if there are other modifications. An existing C2PA manifest is"<<std::endl;
@@ -205,6 +207,9 @@ std::string Help()
     ToDisplay<<"--C2PA-Sign-Certificate= Path to the PEM signing certificate (chain)"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Key=        Path to the PEM private key"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Algorithm=  Signing algorithm (e.g. es256)"<<std::endl;
+    ToDisplay<<"--C2PA-Sign-Sidecar     Write the signed manifest in an external file, same name as the file with .c2pa as"<<std::endl;
+    ToDisplay<<"                        extension, instead of in the file. The file is not written if its metadata is"<<std::endl;
+    ToDisplay<<"                        not modified, and may be read only. Needed for RF64 and BW64"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Metadata    Add bext and INFO fields (title, artist, date, description...) to the signed"<<std::endl;
     ToDisplay<<"                        manifest"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Action=     Action to declare in the history, done outside of BWF MetaEdit: c2pa.edited,"<<std::endl;

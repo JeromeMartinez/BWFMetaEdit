@@ -55,6 +55,7 @@ private:
     std::string     Manifest;
     bool            Writable;
     std::string     SignManifestPath;
+    std::string     ExternalName; //External manifest, empty if the manifest is in the file
 
     //Widgets
     QTabWidget*         Central;
@@ -65,8 +66,20 @@ private:
     QPushButton*        ClearImport;
     QLabel*             PendingBanner;
 
+    //Storage of the signed manifest
+    enum storage
+    {
+        Storage_File,           //In the file
+        Storage_FileOnly,       //In the file, not changeable because there is already a manifest in the file
+        Storage_External,       //In an external file
+        Storage_ExternalOnly,   //In an external file, not changeable because of the format of the file or because it is read only
+        Storage_None,           //Can not be signed
+    };
+    static storage Storage_Get         (Core* C, const std::string &FileName);
+    static void    Stage               (Core* C, const std::string &FileName, const std::string &SignManifest, bool IsExternal);
+
     //Helpers
-    static bool Create_Form            (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, std::string &SignManifest_New, std::string &SignManifest_KeepHistory);
+    static bool Create_Form            (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, storage &Storage, std::string &SignManifest_New, std::string &SignManifest_KeepHistory);
     QWidget* Build_Summary             ();
     QLabel*  Build_StatusBanner        ();
     QWidget* Build_Manifest            (json_value_s* ManifestValue, int Index, int Count);

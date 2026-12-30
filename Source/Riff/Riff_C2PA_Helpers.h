@@ -50,7 +50,7 @@ struct c2pa_operations
 //Signing is in 2 steps:
 //- Prepare(), before the file is modified: checks everything which can be checked, and reads the existing manifest
 //  while it still matches the content of the file
-//- Sign(), once the modified file is written
+//- Sign(), once the modified file is written (or without writing it, with an external manifest)
 class C2PA_Signing
 {
 public:
@@ -64,8 +64,10 @@ private:
     C2PA_Signing(const C2PA_Signing&);
     C2PA_Signing& operator=(const C2PA_Signing&);
 
+    bool Sign_Sidecar(Riff_Handler* Handler, Riff_Base::global* Global);
+
     C2paContext*    Context;
-    C2paSigner*     Signer;
+    C2paSigner*     Signer; //NULL with an external manifest, the signer belongs to the context
     C2paBuilder*    Builder;
 };
 

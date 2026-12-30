@@ -189,6 +189,7 @@ int Parse(Core &C, string &Argument)
     OPTION("--c2pa-user-anchors=",                          C2PA_UserAnchors)
     OPTION("--c2pa-trust-list=",                            C2PA_TrustList)
     OPTION("--c2pa-sign-metadata",                          C2PA_Sign_Metadata)
+    OPTION("--c2pa-sign-sidecar",                           C2PA_Sign_Sidecar)
     OPTION("--c2pa-sign-action=",                           C2PA_Sign_Action)
     OPTION("--c2pa-sign-source-type=",                      C2PA_Sign_SourceType)
     OPTION("--c2pa-sign-description=",                      C2PA_Sign_Description)
@@ -1243,6 +1244,17 @@ CL_OPTION(C2PA_Sign_Metadata)
         return 1;
 
     C.C2PA_SignMetadata=true;
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign_Sidecar)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    C.C2PA_SignSidecar=true;
 
     return -2; //Continue
 }

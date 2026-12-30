@@ -72,11 +72,12 @@ Ztring File_RealName (const Ztring &Name)
 }
 
 //---------------------------------------------------------------------------
-void File_CopyAttributes (const Ztring &Source, const Ztring &Destination)
+void File_CopyAttributes (const Ztring &Source, const Ztring &Destination, bool OwnerCanWrite)
 {
     #if defined(_WIN32)
     (void)Source;
     (void)Destination;
+    (void)OwnerCanWrite;
     #else
     struct stat Info;
     if (stat(Source.To_Local().c_str(), &Info))
@@ -88,8 +89,23 @@ void File_CopyAttributes (const Ztring &Source, const Ztring &Destination)
     {
         //The file keeps the default owner and group
     }
-    chmod(Destination_Local.c_str(), Info.st_mode&(S_IRWXU|S_IRWXG|S_IRWXO));
+    chmod(Destination_Local.c_str(), (Info.st_mode&(S_IRWXU|S_IRWXG|S_IRWXO))|(OwnerCanWrite?S_IWUSR:0));
     #endif
+}
+
+//---------------------------------------------------------------------------
+Ztring File_C2PAName (const Ztring &Name)
+{
+    #if defined(_WIN32)
+    size_t Name_Begin=Name.find_last_of(__T("\\/"));
+    #else
+    size_t Name_Begin=Name.rfind(__T('/'));
+    #endif
+    Name_Begin=Name_Begin==Ztring::npos?0:Name_Begin+1;
+    size_t Extension_Begin=Name.rfind(__T('.'));
+    if (Extension_Begin==Ztring::npos || Extension_Begin<=Name_Begin) //No extension (or hidden file without extension)
+        Extension_Begin=Name.size();
+    return Ztring(Name.substr(0, Extension_Begin))+__T(".c2pa");
 }
 
 //***************************************************************************

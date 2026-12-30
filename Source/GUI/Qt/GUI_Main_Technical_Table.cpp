@@ -449,7 +449,7 @@ bool GUI_Main_Technical_Table::edit (const QModelIndex &index, EditTrigger trigg
             #endif // defined(C2PA_DYNAMIC_LOADING)
 
             //User interaction
-            GUI_Main_xxxx_C2PADialog* Edit=new GUI_Main_xxxx_C2PADialog(C, FileName, NULL, !C->IsReadOnly_Get(FileName));
+            GUI_Main_xxxx_C2PADialog* Edit=new GUI_Main_xxxx_C2PADialog(C, FileName, NULL, true); //If the file is read only, the signed manifest is in another file
             Edit->exec();
             delete Edit; //Edit=NULL;
         #endif // defined(ENABLE_C2PA)

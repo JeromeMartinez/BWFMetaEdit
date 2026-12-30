@@ -147,6 +147,7 @@ public:
     bool            VerifyC2PA;
     bool            VerifyC2PA_Force;
     string          C2PA_SignManifestJson;
+    bool            C2PA_SignSidecar; //The signed manifest is written in another file, and the file itself is written only if it is modified
     string          C2PA_SignCertificate;
     string          C2PA_SignPrivateKey;
     string          C2PA_SignAlgorithm;
@@ -177,6 +178,7 @@ private:
     //---------------------------------------------------------------------------
     //Helpers - Internal
     bool      Open_Internal              (const string &FileName);
+    bool      Save_End                   ();
     string    Get_Internal               (const string &Field);
     bool      Set_Internal               (const string &Field, const string &Value, rules Rules);
     bool      Remove_Internal            (const string &Field);
@@ -186,7 +188,7 @@ private:
     bool      IsOriginal_Internal        (const string &Field, const string &Value);
     bool      IsModified_Internal        (const string &Field);
     string    Core_Get_Internal          (bool IsBackuping=false);
-    bool      IsModified_Get_Internal    ();
+    bool      IsModified_Get_Internal    (bool IgnoreC2PA=false); //IgnoreC2PA: a staged C2PA signature is not a modification
     bool      IsReadOnly_Get_Internal    ();
     void      Options_Update_Internal    (bool Update=true);
     string    Cue_Xml_Get                ();

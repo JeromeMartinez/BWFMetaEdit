@@ -27,7 +27,8 @@ using namespace std;
 //---------------------------------------------------------------------------
 //Replacement of a file by a temporary file
 Ztring File_RealName(const Ztring &Name); //Name of the file to replace, different from the provided name if it is a symbolic link
-void File_CopyAttributes(const Ztring &Source, const Ztring &Destination); //Permissions and owner, as far as permitted by the system
+void File_CopyAttributes(const Ztring &Source, const Ztring &Destination, bool OwnerCanWrite=false); //Permissions and owner, as far as permitted by the system
+Ztring File_C2PAName(const Ztring &Name); //Name of the external C2PA manifest, same name as the file with .c2pa as extension
 
 //---------------------------------------------------------------------------
 const int64u RIFF_Size_Limit=0xFFFFFFFF; //Limit about when we implement ds64
@@ -395,6 +396,7 @@ public:
         struct chunk_C2PA
         {
             bool present;
+            Ztring File_Name; //External manifest, empty if the manifest is in the file
             #if defined(ENABLE_C2PA)
             string state; //"Trusted", "Valid" (signer is not in the trust list), "Invalid", or empty if not verified
             string manifest;

@@ -6,6 +6,7 @@
 //---------------------------------------------------------------------------
 #include "ThirdParty/json/json.h"
 #include "c2pa.h"
+#include <algorithm>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
@@ -63,11 +64,13 @@ static decltype(&c2pa_settings_new)             p_c2pa_settings_new=NULL;
 static decltype(&c2pa_settings_update_from_string) p_c2pa_settings_update_from_string=NULL;
 static decltype(&c2pa_context_builder_new)      p_c2pa_context_builder_new=NULL;
 static decltype(&c2pa_context_builder_set_settings) p_c2pa_context_builder_set_settings=NULL;
+static decltype(&c2pa_context_builder_set_signer) p_c2pa_context_builder_set_signer=NULL;
 static decltype(&c2pa_context_builder_build)    p_c2pa_context_builder_build=NULL;
 static decltype(&c2pa_reader_from_context)      p_c2pa_reader_from_context=NULL;
 static decltype(&c2pa_create_stream)            p_c2pa_create_stream=NULL;
 static decltype(&c2pa_release_stream)           p_c2pa_release_stream=NULL;
 static decltype(&c2pa_reader_with_stream)       p_c2pa_reader_with_stream=NULL;
+static decltype(&c2pa_reader_with_manifest_data_and_stream) p_c2pa_reader_with_manifest_data_and_stream=NULL;
 static decltype(&c2pa_reader_detailed_json)     p_c2pa_reader_detailed_json=NULL;
 static decltype(&c2pa_reader_crjson)            p_c2pa_reader_crjson=NULL;
 static decltype(&c2pa_error)                    p_c2pa_error=NULL;
@@ -76,6 +79,9 @@ static decltype(&c2pa_builder_with_definition)  p_c2pa_builder_with_definition=N
 static decltype(&c2pa_signer_from_info)         p_c2pa_signer_from_info=NULL;
 static decltype(&c2pa_builder_sign)             p_c2pa_builder_sign=NULL;
 static decltype(&c2pa_builder_add_ingredient_from_stream) p_c2pa_builder_add_ingredient_from_stream=NULL;
+static decltype(&c2pa_builder_add_resource) p_c2pa_builder_add_resource=NULL;
+static decltype(&c2pa_builder_update_hash_from_stream) p_c2pa_builder_update_hash_from_stream=NULL;
+static decltype(&c2pa_builder_sign_embeddable) p_c2pa_builder_sign_embeddable=NULL;
 
 #define c2pa_free                               p_c2pa_free
 #define c2pa_context_new                        p_c2pa_context_new
@@ -83,11 +89,13 @@ static decltype(&c2pa_builder_add_ingredient_from_stream) p_c2pa_builder_add_ing
 #define c2pa_settings_update_from_string        p_c2pa_settings_update_from_string
 #define c2pa_context_builder_new                p_c2pa_context_builder_new
 #define c2pa_context_builder_set_settings       p_c2pa_context_builder_set_settings
+#define c2pa_context_builder_set_signer         p_c2pa_context_builder_set_signer
 #define c2pa_context_builder_build              p_c2pa_context_builder_build
 #define c2pa_reader_from_context                p_c2pa_reader_from_context
 #define c2pa_create_stream                      p_c2pa_create_stream
 #define c2pa_release_stream                     p_c2pa_release_stream
 #define c2pa_reader_with_stream                 p_c2pa_reader_with_stream
+#define c2pa_reader_with_manifest_data_and_stream p_c2pa_reader_with_manifest_data_and_stream
 #define c2pa_reader_detailed_json               p_c2pa_reader_detailed_json
 #define c2pa_reader_crjson                      p_c2pa_reader_crjson
 #define c2pa_error                              p_c2pa_error
@@ -96,6 +104,9 @@ static decltype(&c2pa_builder_add_ingredient_from_stream) p_c2pa_builder_add_ing
 #define c2pa_signer_from_info                   p_c2pa_signer_from_info
 #define c2pa_builder_sign                       p_c2pa_builder_sign
 #define c2pa_builder_add_ingredient_from_stream p_c2pa_builder_add_ingredient_from_stream
+#define c2pa_builder_add_resource               p_c2pa_builder_add_resource
+#define c2pa_builder_update_hash_from_stream    p_c2pa_builder_update_hash_from_stream
+#define c2pa_builder_sign_embeddable            p_c2pa_builder_sign_embeddable
 
 #define C2PA_SYM(_Name) \
     p_##_Name=reinterpret_cast<decltype(p_##_Name)>(C2PA_GETPROC(C2PA_Module, #_Name)); \
@@ -137,11 +148,13 @@ bool C2PA_Load()
     C2PA_SYM(c2pa_settings_update_from_string)
     C2PA_SYM(c2pa_context_builder_new)
     C2PA_SYM(c2pa_context_builder_set_settings)
+    C2PA_SYM(c2pa_context_builder_set_signer)
     C2PA_SYM(c2pa_context_builder_build)
     C2PA_SYM(c2pa_reader_from_context)
     C2PA_SYM(c2pa_create_stream)
     C2PA_SYM(c2pa_release_stream)
     C2PA_SYM(c2pa_reader_with_stream)
+    C2PA_SYM(c2pa_reader_with_manifest_data_and_stream)
     C2PA_SYM(c2pa_reader_detailed_json)
     C2PA_SYM(c2pa_reader_crjson)
     C2PA_SYM(c2pa_error)
@@ -150,6 +163,9 @@ bool C2PA_Load()
     C2PA_SYM(c2pa_signer_from_info)
     C2PA_SYM(c2pa_builder_sign)
     C2PA_SYM(c2pa_builder_add_ingredient_from_stream)
+    C2PA_SYM(c2pa_builder_add_resource)
+    C2PA_SYM(c2pa_builder_update_hash_from_stream)
+    C2PA_SYM(c2pa_builder_sign_embeddable)
 
     if (Error)
     {
@@ -179,11 +195,13 @@ void C2PA_Unload()
     p_c2pa_settings_update_from_string=NULL;
     p_c2pa_context_builder_new=NULL;
     p_c2pa_context_builder_set_settings=NULL;
+    p_c2pa_context_builder_set_signer=NULL;
     p_c2pa_context_builder_build=NULL;
     p_c2pa_reader_from_context=NULL;
     p_c2pa_create_stream=NULL;
     p_c2pa_release_stream=NULL;
     p_c2pa_reader_with_stream=NULL;
+    p_c2pa_reader_with_manifest_data_and_stream=NULL;
     p_c2pa_reader_detailed_json=NULL;
     p_c2pa_reader_crjson=NULL;
     p_c2pa_error=NULL;
@@ -192,6 +210,9 @@ void C2PA_Unload()
     p_c2pa_signer_from_info=NULL;
     p_c2pa_builder_sign=NULL;
     p_c2pa_builder_add_ingredient_from_stream=NULL;
+    p_c2pa_builder_add_resource=NULL;
+    p_c2pa_builder_update_hash_from_stream=NULL;
+    p_c2pa_builder_sign_embeddable=NULL;
 }
 
 //---------------------------------------------------------------------------
@@ -353,7 +374,25 @@ static FILE* C2PA_FileOpen(const Ztring& FileName, bool Write)
 }
 
 //---------------------------------------------------------------------------
-//The C2PA library handles only RIFF, not RF64 and BW64
+//Content of an external manifest
+static bool C2PA_FileRead(const Ztring& FileName, string& Data)
+{
+    static const size_t Size_Max=0x10000000; //Far more than what is expected
+    FILE* F=C2PA_FileOpen(FileName, false);
+    if (!F)
+        return false;
+    Data.clear();
+    char Buffer[0x4000];
+    size_t Size;
+    while (Data.size()<Size_Max && (Size=fread(Buffer, 1, sizeof(Buffer), F))!=0)
+        Data.append(Buffer, Size);
+    bool ToReturn=!Data.empty() && feof(F) && !ferror(F);
+    fclose(F);
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+//The C2PA library handles only RIFF, not RF64 and BW64, except if the manifest is not in the file
 static bool C2PA_IsRiff(FILE* F)
 {
     char Magic[4];
@@ -602,17 +641,27 @@ static void C2PA_ParseStatusArray(json_array_s* StatusArray, vector<string>& Mes
 
 //---------------------------------------------------------------------------
 //CreatedLabels: assertions which are always attributed to the signer, JSON content of an array
-static C2paContext* C2PA_ContextNew(Riff_Handler* Handler, const string& CreatedLabels=string())
+//Signer: signer for external manifests, it belongs to the context (it is deleted in case of error)
+static C2paContext* C2PA_ContextNew(Riff_Handler* Handler, const string& CreatedLabels=string(), C2paSigner* Signer=NULL)
 {
     const string& UserAnchorsPem=Handler->C2PA_UserAnchors;
     const string TrustAnchorsPem=Handler->C2PA_TrustList.empty()?string(C2PA_TrustAnchors_Default):Handler->C2PA_TrustList;
 
-    if (UserAnchorsPem.empty() && TrustAnchorsPem.empty() && CreatedLabels.empty())
+    if (UserAnchorsPem.empty() && TrustAnchorsPem.empty() && CreatedLabels.empty() && !Signer)
         return c2pa_context_new();
 
     C2paContextBuilder* Builder=c2pa_context_builder_new();
     if (!Builder)
+    {
+        if (Signer)
+            c2pa_free(Signer);
         return NULL;
+    }
+    if (Signer && c2pa_context_builder_set_signer(Builder, Signer)!=0)
+    {
+        c2pa_free(Builder);
+        return NULL;
+    }
 
     C2paSettings* Settings=c2pa_settings_new();
     if (Settings)
@@ -644,6 +693,18 @@ static C2paContext* C2PA_ContextNew(Riff_Handler* Handler, const string& Created
 }
 
 //---------------------------------------------------------------------------
+//ExternalData: content of the external manifest, empty if the manifest is in the file
+static C2paReader* C2PA_ReaderNew(C2paContext* Context, C2paStream* Stream, const string& ExternalData)
+{
+    C2paReader* Reader=c2pa_reader_from_context(Context);
+    if (!Reader)
+        return NULL;
+    if (ExternalData.empty())
+        return c2pa_reader_with_stream(Reader, "audio/wav", Stream);
+    return c2pa_reader_with_manifest_data_and_stream(Reader, "audio/wav", Stream, (const unsigned char*)ExternalData.data(), ExternalData.size());
+}
+
+//---------------------------------------------------------------------------
 void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
 {
     if (!C2PA_Available() || !Handler || !Global || !Global->C2PA)
@@ -663,9 +724,17 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
         C2PA_ValidateError(Handler, Global, "unable to open the file");
         return;
     }
-    if (!C2PA_IsRiff(FileContext.F))
+    const Ztring& ExternalName=Global->C2PA->File_Name;
+    string ExternalData;
+    if (ExternalName.empty() && !C2PA_IsRiff(FileContext.F))
     {
         C2PA_ValidateError(Handler, Global, "RF64 and BW64 files are not supported by the C2PA library");
+        fclose(FileContext.F);
+        return;
+    }
+    if (!ExternalName.empty() && !C2PA_FileRead(ExternalName, ExternalData))
+    {
+        C2PA_ValidateError(Handler, Global, "unable to read the external manifest "+ExternalName.To_UTF8(), "Invalid");
         fclose(FileContext.F);
         return;
     }
@@ -682,20 +751,12 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
         return;
     }
 
-    C2paReader* Reader=c2pa_reader_from_context(Context);
-    if (Reader)
+    C2paReader* Reader=NULL;
+    C2paStream* Stream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&FileContext), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL);
+    if (Stream)
     {
-        C2paStream* Stream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&FileContext), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL);
-        if (Stream)
-        {
-            Reader=c2pa_reader_with_stream(Reader, "audio/wav", Stream);
-            c2pa_release_stream(Stream);
-        }
-        else
-        {
-            c2pa_free(Reader);
-            Reader = NULL;
-        }
+        Reader=C2PA_ReaderNew(Context, Stream, ExternalData);
+        c2pa_release_stream(Stream);
     }
 
     if (Reader)
@@ -878,8 +939,9 @@ private:
 };
 
 //---------------------------------------------------------------------------
-//Identifier of the file before its modification, in the list of ingredients
+//Identifiers of the file before its modification in the list of ingredients, and of its external manifest
 static const char* const C2PA_Ingredient_Parent="\"net.mediaarea.source\"";
+static const char* const C2PA_Ingredient_Manifest="net.mediaarea.source.c2pa";
 
 //---------------------------------------------------------------------------
 //Manifest definition provided by the user, completed with the fields and assertions not provided.
@@ -895,13 +957,14 @@ struct C2PA_Definition
     C2PA_Definition() : HasOrigin(false), HasIngredients(false) {}
 
     //Returns the issue, or an empty string if there is no issue
-    //IsRiff: else the file can not be read by the C2PA library, and it is converted to RIFF
-    string Parse(const Riff_Handler* Handler, const string& FileName, bool IsRiff, const c2pa_operations& Operations)
+    //IsConverted: the RF64 or BW64 file is converted to RIFF
+    //Parent_Json: file before its modification, as an ingredient. Empty if it is added later by reading the file
+    string Parse(const Riff_Handler* Handler, const string& FileName, bool IsConverted, const string& Parent_Json, const c2pa_operations& Operations)
     {
         string When=C2PA_Now();
 
         //Conversion only is not a modification of the metadata
-        bool IsModified=Operations.IsModified && (IsRiff || !Operations.Fields.empty() || !Operations.Chunks_Removed.empty());
+        bool IsModified=Operations.IsModified && (!IsConverted || !Operations.Fields.empty() || !Operations.Chunks_Removed.empty());
 
         //Content provided by the user
         json_document User(Handler->C2PA_SignManifestJson);
@@ -965,7 +1028,7 @@ struct C2PA_Definition
                 AudioMD5+=','+C2PA_Parameter("audioDataMD5Verified", Operations.AudioMD5_IsVerified?"true":"false");
         }
         string Done;
-        if (!IsRiff)
+        if (IsConverted)
             Done+=','+C2PA_Action("c2pa.repackaged", When, HasOrigin?string():Parent);
         if (IsModified && !Origin_IsModified)
         {
@@ -996,8 +1059,8 @@ struct C2PA_Definition
         json_fields Fields;
         if (!List.empty())
             Fields.push_back(make_pair(string("assertions"), '['+List+']'));
-        if (!HasOrigin && !IsRiff)
-            Fields.push_back(make_pair(string("ingredients"), '['+Ingredients_List+Parent_Get(FileName)+']'));
+        if (!HasOrigin && !Parent_Json.empty())
+            Fields.push_back(make_pair(string("ingredients"), '['+Ingredients_List+Parent_Json+']'));
         Fields.push_back(make_pair(string("claim_generator_info"), GeneratorInfo_Get(Root)));
         if (!Json_Find(Root, "title"))
             Fields.push_back(make_pair(string("title"), '"'+Json_EscapeString(C2PA_BaseFileName(FileName))+'"'));
@@ -1009,9 +1072,12 @@ struct C2PA_Definition
     }
 
     //File before its modification, as an ingredient
-    static string Parent_Get(const string& FileName)
+    //ValidationResults: result of the verification of its external manifest if there is one, JSON content
+    static string Parent_Get(const string& FileName, const string& ValidationResults=string())
     {
-        return string("{\"label\":")+C2PA_Ingredient_Parent+",\"relationship\":\"parentOf\",\"format\":\"audio/wav\",\"title\":\""+Json_EscapeString(C2PA_BaseFileName(FileName))+"\"}";
+        return string("{\"label\":")+C2PA_Ingredient_Parent+",\"relationship\":\"parentOf\",\"format\":\"audio/wav\",\"title\":\""+Json_EscapeString(C2PA_BaseFileName(FileName))+'"'
+              +(ValidationResults.empty()?string():string(",\"manifest_data\":{\"format\":\"application/c2pa\",\"identifier\":\"")+C2PA_Ingredient_Manifest+"\"},\"validation_results\":"+ValidationResults)
+              +'}';
     }
 
 private:
@@ -1162,6 +1228,73 @@ static bool C2PA_SignTrial(Riff_Handler* Handler, C2paBuilder* Builder)
     return Result>=0;
 }
 
+//---------------------------------------------------------------------------
+//Reads and verifies the external manifest of a file before its modification
+//Returns the issue, or an empty string if there is no issue
+static string C2PA_ExternalGet(Riff_Handler* Handler, Riff_Base::global* Global, C2PA_FileStreamContext& Source, string& Data, string& ValidationResults)
+{
+    string Name=Global->C2PA->File_Name.To_UTF8();
+    if (!C2PA_FileRead(Global->C2PA->File_Name, Data))
+        return "unable to read the external manifest "+Name;
+
+    string Json;
+    C2paContext* Context=C2PA_ContextNew(Handler);
+    C2paStream* Stream=Context?c2pa_create_stream(reinterpret_cast<StreamContext*>(&Source), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL):NULL;
+    if (Stream)
+    {
+        C2paReader* Reader=C2PA_ReaderNew(Context, Stream, Data);
+        if (Reader)
+        {
+            char* DetailedJson=c2pa_reader_detailed_json(Reader);
+            if (DetailedJson)
+            {
+                Json=DetailedJson;
+                c2pa_free(DetailedJson);
+            }
+            c2pa_free(Reader);
+        }
+        c2pa_release_stream(Stream);
+    }
+    string Error=Json.empty()?C2PA_LastError():string();
+    if (Context)
+        c2pa_free(Context);
+    rewind(Source.F);
+    json_document Document(Json);
+    json_value_s* Results=Json_Find(Document.Root, "validation_results");
+    if (!Results)
+        return "unable to read the external manifest "+Name+": "+Error;
+    ValidationResults=Json_Write(Results);
+
+    //If it does not match, this is either because the file was modified since its signature, and this is kept in the
+    //history, or because this is the manifest of another file having the same name with another extension
+    if (ValidationResults.find("\"assertion.dataHash.mismatch\"")!=string::npos)
+    {
+        json_value_s* Manifest=Json_Find(Json_Find(Document.Root, "manifests"), Json_Text(Json_Find(Document.Root, "active_manifest")).c_str());
+        if (Json_Text(Json_Find(Json_Find(Manifest, "claim"), "dc:title"))!=C2PA_BaseFileName(Global->File_Name.To_UTF8()))
+            return "the external manifest "+Name+" does not match the file, it may be the one of another file, it must be moved or deleted before signing";
+    }
+
+    return string();
+}
+
+//---------------------------------------------------------------------------
+//Replaces a file by the new one. The first attempt replaces it in one operation where the system permits it, else
+//(e.g. Windows) the original file must be deleted first
+//Returns the issue, or an empty string if there is no issue
+static string C2PA_FileReplace(const Ztring& Name_New, const Ztring& Name)
+{
+    if (File::Move(Name_New, Name))
+        return string();
+    if (File::Exists(Name) && !File::Delete(Name))
+    {
+        File::Delete(Name_New);
+        return "unable to replace "+Name.To_UTF8()+" with the signed file";
+    }
+    if (!File::Move(Name_New, Name))
+        return "unable to rename the signed file, it is available as "+Name_New.To_UTF8();
+    return string();
+}
+
 //***************************************************************************
 // Signing
 //***************************************************************************
@@ -1197,7 +1330,7 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, con
         return false;
     }
 
-    //File format, RF64 and BW64 files are accepted here only if they are converted to RIFF
+    //File format, RF64 and BW64 files are accepted here only if they are converted to RIFF or with an external manifest
     C2PA_FileStreamContext Source;
     Source.F=C2PA_FileOpen(Global->File_Name, false);
     if (!Source.F)
@@ -1206,15 +1339,47 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, con
         return false;
     }
     bool IsRiff=C2PA_IsRiff(Source.F);
-    if (Global->ds64)
+    if (Global->ds64 && !Handler->C2PA_SignSidecar)
     {
         fclose(Source.F);
-        C2PA_Error(Handler, Global, "C2PA signing, RF64 and BW64 files are not supported by the C2PA library");
+        C2PA_Error(Handler, Global, "C2PA signing, RF64 and BW64 files are not supported by the C2PA library, except with an external manifest (see --C2PA-Sign-Sidecar)");
         return false;
     }
 
+    //External manifest. If there is also a manifest in the file, only the one in the file is used
+    bool IsExternal=Global->C2PA && !Global->C2PA->File_Name.empty();
+    if (Handler->C2PA_SignSidecar && Global->C2PA && !IsExternal && find(Operations.Chunks_Removed.begin(), Operations.Chunks_Removed.end(), "C2PA")==Operations.Chunks_Removed.end())
+    {
+        fclose(Source.F);
+        C2PA_Error(Handler, Global, "C2PA signing, there is already a manifest in the file, an external manifest would not be used (see --remove-chunks=C2PA for replacing the manifest in the file)");
+        return false;
+    }
+    if (Handler->C2PA_SignSidecar)
+    {
+        Ztring ExternalName=File_C2PAName(Global->File_Name);
+        string ExternalIssue;
+        if (!IsExternal && File::Exists(ExternalName))
+            ExternalIssue=" already exists and is not the one of this file, it must be moved or deleted before signing";
+        else if (IsExternal && !File().Open(ExternalName, File::Access_Write))
+            ExternalIssue=" is read only";
+        if (!ExternalIssue.empty())
+        {
+            fclose(Source.F);
+            C2PA_Error(Handler, Global, "C2PA signing, the external manifest "+ExternalName.To_UTF8()+ExternalIssue);
+            return false;
+        }
+    }
+    string External_Issue, External_Data, External_Results;
+    if (IsExternal)
+        External_Issue=C2PA_ExternalGet(Handler, Global, Source, External_Data, External_Results);
+
+    string Parent;
+    if (IsExternal || !IsRiff)
+        Parent=C2PA_Definition::Parent_Get(Global->File_Name.To_UTF8(), External_Results);
     C2PA_Definition Definition;
-    string Issue=Definition.Parse(Handler, Global->File_Name.To_UTF8(), IsRiff, Operations);
+    string Issue=Definition.Parse(Handler, Global->File_Name.To_UTF8(), !IsRiff && !Global->ds64, Parent, Operations);
+    if (Issue.empty() && (!Definition.HasOrigin || Handler->C2PA_SignSidecar)) //Else the external manifest is neither used nor replaced
+        Issue=External_Issue;
     if (!Issue.empty())
     {
         fclose(Source.F);
@@ -1228,23 +1393,36 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, con
     if (Global->C2PA && Definition.HasOrigin)
         C2PA_Warning(Handler, Global, "C2PA signing, the history of the existing manifest is not kept because the signing manifest already declares the origin of the content");
 
-    Context=C2PA_ContextNew(Handler, Definition.HasIngredients?"":"\"c2pa.ingredient\"");
-    if (Context)
-        Signer=C2PA_SignerNew(Handler, Handler->C2PA_SignTA_URL);
-    if (!Signer)
+    Signer=C2PA_SignerNew(Handler, Handler->C2PA_SignTA_URL);
+    bool HasSigner=Signer!=NULL;
+    if (HasSigner)
+    {
+        Context=C2PA_ContextNew(Handler, Definition.HasIngredients?"":"\"c2pa.ingredient\"", Handler->C2PA_SignSidecar?Signer:NULL);
+        if (Handler->C2PA_SignSidecar)
+            Signer=NULL; //It belongs to the context
+    }
+    if (!Context)
     {
         fclose(Source.F);
-        C2PA_Error(Handler, Global, "C2PA signing, unable to "+string(Context?"create the signer: ":"configure the C2PA library: ")+C2PA_LastError());
+        C2PA_Error(Handler, Global, "C2PA signing, unable to "+string(HasSigner?"configure the C2PA library: ":"create the signer: ")+C2PA_LastError());
         return false;
     }
 
     Builder=C2PA_BuilderNew(Context, Definition.Json);
     bool IsOk=Builder!=NULL;
-    if (IsOk && !Definition.HasOrigin && IsRiff)
+    if (IsOk && !Definition.HasOrigin && (IsExternal || IsRiff))
     {
-        C2paStream* Stream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&Source), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL);
-        string Parent=C2PA_Definition::Parent_Get(Global->File_Name.To_UTF8());
-        IsOk=Stream && c2pa_builder_add_ingredient_from_stream(Builder, Parent.c_str(), "audio/wav", Stream)==0;
+        C2PA_MemoryStreamContext Memory;
+        Memory.Data.swap(External_Data);
+        Memory.Pos=0;
+        C2paStream* Stream=IsExternal?c2pa_create_stream(reinterpret_cast<StreamContext*>(&Memory), C2PA_MemoryReadCallback, C2PA_MemorySeekCallback, NULL, NULL)
+                                     :c2pa_create_stream(reinterpret_cast<StreamContext*>(&Source), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL);
+        if (!Stream)
+            IsOk=false;
+        else if (IsExternal)
+            IsOk=c2pa_builder_add_resource(Builder, C2PA_Ingredient_Manifest, Stream)==0;
+        else
+            IsOk=c2pa_builder_add_ingredient_from_stream(Builder, C2PA_Definition::Parent_Get(Global->File_Name.To_UTF8()).c_str(), "audio/wav", Stream)==0;
         if (Stream)
             c2pa_release_stream(Stream);
     }
@@ -1267,6 +1445,9 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, con
 //---------------------------------------------------------------------------
 bool C2PA_Signing::Sign(Riff_Handler* Handler, Riff_Base::global* Global)
 {
+    if (Handler->C2PA_SignSidecar)
+        return Sign_Sidecar(Handler, Global);
+
     //Signing the just-written and closed file into a new temporary file
     Ztring RealName=File_RealName(Global->File_Name);
     Ztring TempFileName=RealName+__T(".c2pasign.tmp");
@@ -1280,7 +1461,7 @@ bool C2PA_Signing::Sign(Riff_Handler* Handler, Riff_Base::global* Global)
     if (!C2PA_IsRiff(Source.F)) //The file may have been converted to RF64 or BW64 by the previous write
     {
         fclose(Source.F);
-        C2PA_Error(Handler, Global, "C2PA signing, RF64 and BW64 files are not supported by the C2PA library");
+        C2PA_Error(Handler, Global, "C2PA signing, RF64 and BW64 files are not supported by the C2PA library, except with an external manifest (see --C2PA-Sign-Sidecar)");
         return false;
     }
     Dest.F=C2PA_FileOpen(TempFileName, true);
@@ -1309,24 +1490,77 @@ bool C2PA_Signing::Sign(Riff_Handler* Handler, Riff_Base::global* Global)
         return false;
     }
 
-    //Replacing the original file with the signed one. The first attempt replaces it in one operation where the
-    //system permits it, else (e.g. Windows) the original file must be deleted first
-    if (!File::Move(TempFileName, RealName))
+    //Replacing the original file with the signed one
+    string Issue=C2PA_FileReplace(TempFileName, RealName);
+    if (!Issue.empty())
     {
-        if (!File::Delete(RealName))
-        {
-            C2PA_Error(Handler, Global, "C2PA signing, unable to replace the original file with the signed file");
-            File::Delete(TempFileName);
-            return false;
-        }
-        if (!File::Move(TempFileName, RealName))
-        {
-            C2PA_Error(Handler, Global, "C2PA signing, unable to rename the signed file, it is available as "+TempFileName.To_UTF8());
-            return false;
-        }
+        C2PA_Error(Handler, Global, "C2PA signing, "+Issue);
+        return false;
     }
 
     Handler->Information<<Global->File_Name.To_UTF8()<<": C2PA, signed"<<endl;
     Handler->PerFile_Information<<"C2PA, signed"<<endl;
+    if (Global->C2PA && !Global->C2PA->File_Name.empty())
+        C2PA_Warning(Handler, Global, "C2PA signing, the external manifest "+Global->C2PA->File_Name.To_UTF8()+" does not match the file anymore, it is not used because there is now a manifest in the file");
+    return true;
+}
+
+//---------------------------------------------------------------------------
+//The file is only read, the manifest is written in another file
+bool C2PA_Signing::Sign_Sidecar(Riff_Handler* Handler, Riff_Base::global* Global)
+{
+    C2PA_FileStreamContext Source;
+    Source.F=C2PA_FileOpen(Global->File_Name, false);
+    if (!Source.F)
+    {
+        C2PA_Error(Handler, Global, "C2PA signing, unable to open the file");
+        return false;
+    }
+
+    const unsigned char* Manifest=NULL;
+    int64_t Manifest_Size=-1;
+    C2paStream* Stream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&Source), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL);
+    if (Stream)
+    {
+        if (c2pa_builder_update_hash_from_stream(Builder, "audio/wav", Stream)==0)
+            Manifest_Size=c2pa_builder_sign_embeddable(Builder, "application/c2pa", &Manifest);
+        c2pa_release_stream(Stream);
+    }
+    fclose(Source.F);
+    if (Manifest_Size<=0 || !Manifest)
+    {
+        C2PA_Error(Handler, Global, "C2PA signing failed: "+C2PA_LastError());
+        return false;
+    }
+
+    //Writing a temporary file, then replacing the previous external manifest if there is one
+    Ztring RealName=File_RealName(File_C2PAName(Global->File_Name));
+    Ztring TempFileName=RealName+__T(".tmp");
+    FILE* F=C2PA_FileOpen(TempFileName, true);
+    bool IsOk=F && fwrite(Manifest, 1, (size_t)Manifest_Size, F)==(size_t)Manifest_Size;
+    if (F && fclose(F))
+        IsOk=false;
+    c2pa_free(Manifest);
+    string Issue;
+    if (IsOk)
+    {
+        bool Exists=File::Exists(RealName);
+        File_CopyAttributes(Exists?RealName:Global->File_Name, TempFileName, !Exists); //The file itself may be read only
+        Issue=C2PA_FileReplace(TempFileName, RealName);
+    }
+    else
+    {
+        if (F)
+            File::Delete(TempFileName);
+        Issue="unable to write the external manifest "+RealName.To_UTF8();
+    }
+    if (!Issue.empty())
+    {
+        C2PA_Error(Handler, Global, "C2PA signing, "+Issue);
+        return false;
+    }
+
+    Handler->Information<<Global->File_Name.To_UTF8()<<": C2PA, signed, external manifest "<<RealName.To_UTF8()<<endl;
+    Handler->PerFile_Information<<"C2PA, signed, external manifest "<<RealName.To_UTF8()<<endl;
     return true;
 }

@@ -188,6 +188,7 @@ Core::Core()
     VerifyC2PA=false;
     VerifyC2PA_Force=false;
     C2PA_SignMetadata=false;
+    C2PA_SignSidecar=false;
     #endif // defined(ENABLE_C2PA)
 
     RevertToRiff=false;
@@ -2597,6 +2598,8 @@ void Core::Options_Update(handlers::iterator &Handler)
         Handler->second.Riff->C2PA_SignDescription=C2PA_SignDescription;
         if (!C2PA_SignManifestJson.empty())
             Handler->second.Riff->C2PA_SignManifestJson=C2PA_SignManifestJson;
+        if (C2PA_SignSidecar)
+            Handler->second.Riff->C2PA_SignSidecar=true;
         #endif //defined(ENABLE_C2PA)
 
         bool IsModified_Old=Handler->second.Riff->IsModified_Get();
