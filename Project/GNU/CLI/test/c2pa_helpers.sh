@@ -145,15 +145,18 @@ expect_trusted() {
     expect_status "${1}/verify" "Trusted"
 }
 
-# Content of the manifests, checked by the Python code in stdin: "m" is the list of manifests (newest first)
+# Content of the manifests, checked by the Python code in stdin: "m" is the list of manifests (newest first),
+# "created" is what is attributed to the signer and "gathered" is what is not
 expect_manifest() {
     run_bwfmetaedit --out-C2PA-json "${2}"
     cat > "${test}/check.py" <<'EOF'
 import json, sys
 m = json.load(open(sys.argv[1], encoding='utf-8'))["manifests"]
 def assertions(i): return m[i]["assertions"]
-def actions(i): return [a["action"] for a in assertions(i)["c2pa.actions.v2"]["actions"]]
+def actions(i, label="c2pa.actions.v2"): return [a["action"] for a in assertions(i)[label]["actions"]]
 def claim(i): return m[i]["claim.v2"]
+def created(i): return sorted(a["url"].split("/")[-1] for a in claim(i)["created_assertions"])
+def gathered(i): return sorted(a["url"].split("/")[-1] for a in claim(i).get("gathered_assertions", []))
 EOF
     cat >> "${test}/check.py"
     local message

@@ -22,8 +22,10 @@ expect_manifest "minimal" "${testfile}" <<'EOF'
 assert len(m) == 1, len(m)
 assert claim(0)["dc:title"] == "minimal", claim(0)["dc:title"]
 assert claim(0)["claim_generator_info"]["name"] == "BWFMetaEdit", claim(0)["claim_generator_info"]
-assert actions(0) == ["c2pa.created"], actions(0)
-assert "cawg.metadata" not in assertions(0)
+assert claim(0)["claim_generator_info"]["specVersion"] == "2.4.0", claim(0)["claim_generator_info"]
+assert actions(0) == ["c2pa.created", "c2pa.edited.metadata"], actions(0)
+assert assertions(0)["c2pa.actions.v2"]["allActionsIncluded"] is False
+assert created(0) == ["c2pa.actions.v2", "c2pa.hash.data"] and not gathered(0), (created(0), gathered(0))
 EOF
 
 # provided fields and assertions are kept, metadata is added to them
@@ -39,6 +41,9 @@ expect_trusted "full" "${testfile}"
 expect_manifest "full" "${testfile}" <<'EOF'
 assert claim(0)["dc:title"] == "Title é \\", claim(0)["dc:title"]
 assert claim(0)["claim_generator_info"]["name"] == 'Other "tool"', claim(0)["claim_generator_info"]
+assert claim(0)["claim_generator_info"]["specVersion"] == "2.4.0", claim(0)["claim_generator_info"]
+assert created(0) == ["c2pa.actions.v2", "c2pa.hash.data"], created(0)
+assert gathered(0) == ["cawg.metadata", "org.example.test"], gathered(0)
 assert assertions(0)["org.example.test"] == {"number": 12345678901, "text": "é", "list": [1, True, None]}, assertions(0)["org.example.test"]
 metadata = {k: v for k, v in assertions(0)["cawg.metadata"].items() if k != "@context"}
 assert metadata == {
@@ -65,9 +70,19 @@ assert found == [["c2pa.created"], ["c2pa.opened"], ["c2pa.opened", "c2pa.edited
 assert actions(0) == ["c2pa.opened"], actions(0)
 ingredient = [v for k, v in assertions(0).items() if k.startswith("c2pa.ingredient")]
 assert len(ingredient) == 1 and ingredient[0]["relationship"] == "parentOf", ingredient
+for i in range(3):
+    assert claim(i)["claim_generator_info"]["specVersion"] == "2.4.0", claim(i)["claim_generator_info"]
+    assert not gathered(i), gathered(i)
+    a = assertions(i)["c2pa.actions.v2"]
+    if a["actions"][0]["action"] == "c2pa.opened":
+        assert a["allActionsIncluded"] is True
+        assert created(i) == ["c2pa.actions.v2", "c2pa.hash.data", "c2pa.ingredient.v3"], created(i)
+        assert [x["url"].split("/")[-1] for x in a["actions"][0]["parameters"]["ingredients"]] == ["c2pa.ingredient.v3"], a
+        for x in a["actions"]:
+            assert x["softwareAgent"]["name"] == "BWFMetaEdit" and x["when"].endswith("Z"), x
 EOF
 
-# the edition already declared by the user is not declared twice
+# the edition already declared by the user is not declared twice, and what is declared by the user is not attributed to the signer
 echo '{"assertions":[{"label":"c2pa.actions","data":{"actions":[{"action":"c2pa.edited.metadata","description":"by the user"}]}}]}' > "${test}/edited.json"
 testfile="${test}/edited.wav"
 cp "${original}" "${testfile}"
@@ -75,8 +90,22 @@ expect_success "edited/1" ${sign} "${testfile}"
 expect_success "edited/2" ${sign} --C2PA-Sign-Manifest="${test}/edited.json" --IART="other" "${testfile}"
 expect_trusted "edited" "${testfile}"
 expect_manifest "edited" "${testfile}" <<'EOF'
-assert actions(0) == ["c2pa.opened", "c2pa.edited.metadata"], actions(0)
-assert "by the user" in json.dumps(assertions(0))
+assert actions(0) == ["c2pa.opened"], actions(0)
+assert actions(0, "c2pa.actions.v2__1") == ["c2pa.edited.metadata"], assertions(0)
+assert assertions(0)["c2pa.actions.v2__1"]["actions"][0]["description"] == "by the user"
+assert assertions(0)["c2pa.actions.v2"]["allActionsIncluded"] is False
+assert gathered(0) == ["c2pa.actions.v2__1"], gathered(0)
+EOF
+
+# except if the user asks for it
+echo '{"assertions":[{"label":"c2pa.actions","created":true,"data":{"actions":[{"action":"c2pa.edited.metadata","description":"by the user"}]}}]}' > "${test}/attributed.json"
+testfile="${test}/attributed.wav"
+cp "${original}" "${testfile}"
+expect_success "attributed/1" ${sign} "${testfile}"
+expect_success "attributed/2" ${sign} --C2PA-Sign-Manifest="${test}/attributed.json" --IART="other" "${testfile}"
+expect_trusted "attributed" "${testfile}"
+expect_manifest "attributed" "${testfile}" <<'EOF'
+assert created(0) == ["c2pa.actions.v2", "c2pa.actions.v2__1", "c2pa.hash.data", "c2pa.ingredient.v3"] and not gathered(0), (created(0), gathered(0))
 EOF
 
 # origin declared again: no history, with a warning

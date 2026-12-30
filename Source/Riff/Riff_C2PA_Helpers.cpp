@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 
 #include "ZenLib/Ztring.h"
 #include "ZenLib/File.h"
@@ -75,8 +76,6 @@ static decltype(&c2pa_builder_from_context)     p_c2pa_builder_from_context=NULL
 static decltype(&c2pa_builder_with_definition)  p_c2pa_builder_with_definition=NULL;
 static decltype(&c2pa_signer_from_info)         p_c2pa_signer_from_info=NULL;
 static decltype(&c2pa_builder_sign)             p_c2pa_builder_sign=NULL;
-static decltype(&c2pa_builder_set_intent)       p_c2pa_builder_set_intent=NULL;
-static decltype(&c2pa_builder_add_action)       p_c2pa_builder_add_action=NULL;
 static decltype(&c2pa_builder_add_ingredient_from_stream) p_c2pa_builder_add_ingredient_from_stream=NULL;
 
 #define c2pa_free                               p_c2pa_free
@@ -97,8 +96,6 @@ static decltype(&c2pa_builder_add_ingredient_from_stream) p_c2pa_builder_add_ing
 #define c2pa_builder_with_definition            p_c2pa_builder_with_definition
 #define c2pa_signer_from_info                   p_c2pa_signer_from_info
 #define c2pa_builder_sign                       p_c2pa_builder_sign
-#define c2pa_builder_set_intent                 p_c2pa_builder_set_intent
-#define c2pa_builder_add_action                 p_c2pa_builder_add_action
 #define c2pa_builder_add_ingredient_from_stream p_c2pa_builder_add_ingredient_from_stream
 
 #define C2PA_SYM(_Name) \
@@ -153,8 +150,6 @@ bool C2PA_Load()
     C2PA_SYM(c2pa_builder_with_definition)
     C2PA_SYM(c2pa_signer_from_info)
     C2PA_SYM(c2pa_builder_sign)
-    C2PA_SYM(c2pa_builder_set_intent)
-    C2PA_SYM(c2pa_builder_add_action)
     C2PA_SYM(c2pa_builder_add_ingredient_from_stream)
 
     if (Error)
@@ -197,8 +192,6 @@ void C2PA_Unload()
     p_c2pa_builder_with_definition=NULL;
     p_c2pa_signer_from_info=NULL;
     p_c2pa_builder_sign=NULL;
-    p_c2pa_builder_set_intent=NULL;
-    p_c2pa_builder_add_action=NULL;
     p_c2pa_builder_add_ingredient_from_stream=NULL;
 }
 
@@ -439,12 +432,37 @@ static string Json_EscapeString(const string& Value)
 }
 
 //---------------------------------------------------------------------------
-static string C2PA_DefaultClaimGeneratorInfo()
+//Version of the C2PA specification followed by the signed manifests
+static const char* const C2PA_SpecVersion="\"2.4.0\"";
+
+//---------------------------------------------------------------------------
+static string C2PA_SoftwareAgent()
 {
     string Version=NameVersion_Text();
     size_t Pos=Version.find_last_of(' ');
     string VersionNumber=Pos==string::npos?Version:Version.substr(Pos+1);
-    return "[{\"name\":\"BWFMetaEdit\",\"version\":\""+Json_EscapeString(VersionNumber)+"\"}]";
+    return "\"name\":\"BWFMetaEdit\",\"version\":\""+Json_EscapeString(VersionNumber)+'"';
+}
+
+//---------------------------------------------------------------------------
+//Current time, RFC 3339
+static string C2PA_Now()
+{
+    string ToReturn=Ztring().Date_From_Seconds_1970((int64s)time(NULL)).To_UTF8(); //"UTC yyyy-mm-dd hh:mm:ss"
+    if (ToReturn.size()!=23)
+        return string();
+    return ToReturn.substr(4, 10)+'T'+ToReturn.substr(15)+'Z';
+}
+
+//---------------------------------------------------------------------------
+//Action done by BWF MetaEdit
+static string C2PA_Action(const string& Name, const string& Parameters=string())
+{
+    string When=C2PA_Now();
+    return "{\"action\":\""+Name+"\",\"softwareAgent\":{"+C2PA_SoftwareAgent()+'}'
+          +(When.empty()?string():",\"when\":\""+When+'"')
+          +(Parameters.empty()?string():",\"parameters\":{"+Parameters+'}')
+          +'}';
 }
 
 //---------------------------------------------------------------------------
@@ -499,12 +517,13 @@ static void C2PA_ParseStatusArray(json_array_s* StatusArray, vector<string>& Mes
 }
 
 //---------------------------------------------------------------------------
-static C2paContext* C2PA_ContextNew(Riff_Handler* Handler)
+//CreatedLabels: assertions which are always attributed to the signer, JSON content of an array
+static C2paContext* C2PA_ContextNew(Riff_Handler* Handler, const string& CreatedLabels=string())
 {
     const string& UserAnchorsPem=Handler->C2PA_UserAnchors;
     const string TrustAnchorsPem=Handler->C2PA_TrustList.empty()?string(C2PA_TrustAnchors_Default):Handler->C2PA_TrustList;
 
-    if (UserAnchorsPem.empty() && TrustAnchorsPem.empty())
+    if (UserAnchorsPem.empty() && TrustAnchorsPem.empty() && CreatedLabels.empty())
         return c2pa_context_new();
 
     C2paContextBuilder* Builder=c2pa_context_builder_new();
@@ -522,7 +541,10 @@ static C2paContext* C2PA_ContextNew(Riff_Handler* Handler)
         if (!TrustFields.empty())
             TrustFields.resize(TrustFields.size()-1); //Remove the trailing comma
 
-        string SettingsJson="{\"trust\":{"+TrustFields+"}}";
+        string SettingsJson="{\"trust\":{"+TrustFields+'}';
+        if (!CreatedLabels.empty())
+            SettingsJson+=",\"builder\":{\"created_assertion_labels\":["+CreatedLabels+"]}";
+        SettingsJson+='}';
 
         bool SettingsOk=c2pa_settings_update_from_string(Settings, SettingsJson.c_str(), "json")==0
                      && c2pa_context_builder_set_settings(Builder, Settings)==0;
@@ -729,86 +751,171 @@ static string Json_Write(const json_value_s* Value)
 }
 
 //---------------------------------------------------------------------------
-//Manifest definition provided by the user, completed with the fields and assertions not provided
+//Writes a JSON object, some fields (name and JSON content) being replaced, or added if they are not present
+typedef vector<pair<string, string> > json_fields;
+static string Json_Write(json_value_s* Value, const json_fields& Fields)
+{
+    string ToReturn;
+    vector<bool> IsWritten(Fields.size());
+    json_object_s* Object=Value?json_value_as_object(Value):NULL;
+    if (Object)
+        for (json_object_element_s* Element=Object->start; Element; Element=Element->next)
+        {
+            string Name(Element->name->string, Element->name->string_size);
+            size_t Pos=0;
+            while (Pos<Fields.size() && Fields[Pos].first!=Name)
+                Pos++;
+            ToReturn+=(ToReturn.empty()?"{\"":",\"")+Json_EscapeString(Name)+"\":";
+            if (Pos<Fields.size())
+            {
+                ToReturn+=Fields[Pos].second;
+                IsWritten[Pos]=true;
+            }
+            else
+                ToReturn+=Json_Write(Element->value);
+        }
+    for (size_t Pos=0; Pos<Fields.size(); Pos++)
+        if (!IsWritten[Pos])
+            ToReturn+=(ToReturn.empty()?"{\"":",\"")+Json_EscapeString(Fields[Pos].first)+"\":"+Fields[Pos].second;
+    return ToReturn.empty()?string("{}"):ToReturn+'}';
+}
+
+//---------------------------------------------------------------------------
+//Identifier of the file before its modification, in the list of ingredients
+static const char* const C2PA_Ingredient_Parent="\"net.mediaarea.source\"";
+
+//---------------------------------------------------------------------------
+//Manifest definition provided by the user, completed with the fields and assertions not provided.
+//Assertions about what is done by BWF MetaEdit are attributed to the signer ("created"), the ones provided by the
+//user are not ("gathered") except if the user asks for it or if this is the origin of the content (the specification
+//does not permit something else)
 struct C2PA_Definition
 {
     string  Json;
     bool    HasOrigin;          //The user already states how the content starts (created, opened, or parent ingredient)
-    bool    HasMetadataEdited;  //The user already describes the metadata edition
+    bool    HasIngredients;     //The user provides ingredients
 
-    C2PA_Definition() : HasOrigin(false), HasMetadataEdited(false) {}
+    C2PA_Definition() : HasOrigin(false), HasIngredients(false) {}
 
-    bool Parse(const string& Source, const string& FileName, const vector<pair<string, string> >& Metadata)
+    bool Parse(const string& Source, const string& FileName, bool HasHistory, bool IsModified, const vector<pair<string, string> >& Metadata)
     {
         json_value_s* Root=json_parse(Source.data(), Source.size());
-        json_object_s* Object=Root?json_value_as_object(Root):NULL;
-        if (!Object)
+        if (!Root || !json_value_as_object(Root))
         {
             free(Root);
             return false;
         }
 
-        json_value_s* Assertions=Json_Find(Root, "assertions");
-        json_array_s* Array=Assertions?json_value_as_array(Assertions):NULL;
-        if (Array)
-            for (json_array_element_s* Element=Array->start; Element; Element=Element->next)
+        //Content provided by the user
+        json_array_s* Assertions=Array_Get(Root, "assertions");
+        json_value_s* Origin=NULL; //Actions assertion with the origin of the content
+        bool HasActions=false;
+        if (Assertions)
+            for (json_array_element_s* Element=Assertions->start; Element; Element=Element->next)
             {
                 if (Json_Text(Json_Find(Element->value, "label")).compare(0, 12, "c2pa.actions"))
                     continue;
-                json_value_s* Actions=Json_Find(Json_Find(Element->value, "data"), "actions");
-                json_array_s* ActionsArray=Actions?json_value_as_array(Actions):NULL;
-                if (ActionsArray)
-                    for (json_array_element_s* Action=ActionsArray->start; Action; Action=Action->next)
+                HasActions=true;
+                json_array_s* Actions=Array_Get(Json_Find(Element->value, "data"), "actions");
+                if (Actions)
+                    for (json_array_element_s* Action=Actions->start; Action; Action=Action->next)
                     {
                         string Name=Json_Text(Json_Find(Action->value, "action"));
-                        if (Name=="c2pa.created" || Name=="c2pa.opened")
-                            HasOrigin=true;
+                        if (!Origin && (Name=="c2pa.created" || Name=="c2pa.opened"))
+                            Origin=Element->value;
                         if (Name=="c2pa.edited.metadata")
-                            HasMetadataEdited=true;
+                            IsModified=false; //Already described by the user
                     }
             }
-        json_value_s* Ingredients=Json_Find(Root, "ingredients");
-        json_array_s* IngredientsArray=Ingredients?json_value_as_array(Ingredients):NULL;
-        if (IngredientsArray)
-            for (json_array_element_s* Element=IngredientsArray->start; Element; Element=Element->next)
+        HasOrigin=Origin;
+        json_array_s* Ingredients=Array_Get(Root, "ingredients");
+        if (Ingredients)
+            for (json_array_element_s* Element=Ingredients->start; Element; Element=Element->next)
+            {
+                HasIngredients=true;
                 if (Json_Text(Json_Find(Element->value, "relationship"))=="parentOf")
                     HasOrigin=true;
+            }
+
+        //Assertions
+        string Edited=IsModified?C2PA_Action("c2pa.edited.metadata"):string();
+        string List;
+        if (HasHistory && !HasOrigin)
+        {
+            List+="{\"label\":\"c2pa.actions.v2\",\"created\":true,\"data\":{\"allActionsIncluded\":";
+            List+=HasActions?"false":"true"; //We do not know if the list from the user is complete
+            List+=",\"actions\":["+C2PA_Action("c2pa.opened", string("\"ingredientIds\":[")+C2PA_Ingredient_Parent+']');
+            if (!Edited.empty())
+                List+=','+Edited;
+            List+="]}}";
+        }
+        if (Assertions)
+            for (json_array_element_s* Element=Assertions->start; Element; Element=Element->next)
+            {
+                if (!List.empty())
+                    List+=',';
+                List+=Element->value==Origin?Origin_Get(Origin, Edited):Json_Write(Element->value);
+            }
+        string MetadataAssertion=Metadata_Get(Metadata);
+        if (!MetadataAssertion.empty())
+            List+=(List.empty()?"":",")+MetadataAssertion;
 
         //Rewriting the object
-        string MetadataAssertion=Metadata_Get(Metadata);
-        for (json_object_element_s* Element=Object->start; Element; Element=Element->next)
-        {
-            Json+=Json.empty()?'{':',';
-            Json+='"'+Json_EscapeString(string(Element->name->string, Element->name->string_size))+"\":";
-            if (Element->value==Assertions && Array && !MetadataAssertion.empty())
-            {
-                Json+='[';
-                for (json_array_element_s* Assertion=Array->start; Assertion; Assertion=Assertion->next)
-                    Json+=Json_Write(Assertion->value)+',';
-                Json+=MetadataAssertion+']';
-            }
-            else
-                Json+=Json_Write(Element->value);
-        }
-        if (!Json_Find(Root, "claim_generator_info"))
-            Add("claim_generator_info", C2PA_DefaultClaimGeneratorInfo());
+        json_fields Fields;
+        if (!List.empty())
+            Fields.push_back(make_pair(string("assertions"), '['+List+']'));
+        Fields.push_back(make_pair(string("claim_generator_info"), GeneratorInfo_Get(Root)));
         if (!Json_Find(Root, "title"))
-            Add("title", '"'+Json_EscapeString(C2PA_BaseFileName(FileName))+'"');
+            Fields.push_back(make_pair(string("title"), '"'+Json_EscapeString(C2PA_BaseFileName(FileName))+'"'));
         if (!Json_Find(Root, "format"))
-            Add("format", "\"audio/x-wav\"");
-        if (!Assertions && !MetadataAssertion.empty())
-            Add("assertions", '['+MetadataAssertion+']');
-        Json+='}';
+            Fields.push_back(make_pair(string("format"), string("\"audio/x-wav\"")));
+        Json=Json_Write(Root, Fields);
 
         free(Root);
         return true;
     }
 
 private:
-    void Add(const string& Name, const string& Value)
+    static json_array_s* Array_Get(json_value_s* Value, const char* Name)
     {
-        Json+=Json.empty()?'{':',';
-        Json+='"'+Name+"\":"+Value;
+        json_value_s* Array=Json_Find(Value, Name);
+        return Array?json_value_as_array(Array):NULL;
+    }
+
+    //Origin of the content declared by the user, completed with the modification of the metadata
+    static string Origin_Get(json_value_s* Assertion, const string& Edited)
+    {
+        json_value_s* Data=Json_Find(Assertion, "data");
+        json_fields Data_Fields;
+        if (!Edited.empty())
+        {
+            string Actions=Json_Write(Json_Find(Data, "actions"));
+            Data_Fields.push_back(make_pair(string("actions"), Actions.substr(0, Actions.size()-1)+','+Edited+']'));
+        }
+        if (!Json_Find(Data, "allActionsIncluded"))
+            Data_Fields.push_back(make_pair(string("allActionsIncluded"), string("false")));
+
+        json_fields Fields;
+        if (!Json_Find(Assertion, "created"))
+            Fields.push_back(make_pair(string("created"), string("true")));
+        Fields.push_back(make_pair(string("data"), Json_Write(Data, Data_Fields)));
+        return Json_Write(Assertion, Fields);
+    }
+
+    static string GeneratorInfo_Get(json_value_s* Root)
+    {
+        json_fields SpecVersion(1, make_pair(string("specVersion"), string(C2PA_SpecVersion)));
+
+        json_value_s* Value=Json_Find(Root, "claim_generator_info");
+        if (!Value)
+            return "[{"+C2PA_SoftwareAgent()+",\"specVersion\":"+C2PA_SpecVersion+"}]";
+        json_array_s* Array=json_value_as_array(Value);
+        if (!Array || !Array->start || Json_Find(Array->start->value, "specVersion"))
+            return Json_Write(Value);
+        string ToReturn='['+Json_Write(Array->start->value, SpecVersion);
+        for (json_array_element_s* Element=Array->start->next; Element; Element=Element->next)
+            ToReturn+=','+Json_Write(Element->value);
+        return ToReturn+']';
     }
 
     static string Metadata_Get(const vector<pair<string, string> >& Metadata)
@@ -937,7 +1044,7 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, boo
     }
 
     C2PA_Definition Definition;
-    if (!Definition.Parse(Handler->C2PA_SignManifestJson, Global->File_Name.To_UTF8(), Metadata))
+    if (!Definition.Parse(Handler->C2PA_SignManifestJson, Global->File_Name.To_UTF8(), Global->C2PA, IsModified, Metadata))
     {
         fclose(Source.F);
         C2PA_Error(Handler, Global, "C2PA signing, the signing manifest is not a valid JSON object");
@@ -949,7 +1056,7 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, boo
     if (Global->C2PA && Definition.HasOrigin)
         C2PA_Warning(Handler, Global, "C2PA signing, the history of the existing manifest is not kept because the signing manifest already declares the origin of the content");
 
-    Context=C2PA_ContextNew(Handler);
+    Context=C2PA_ContextNew(Handler, Definition.HasIngredients?"":"\"c2pa.ingredient\"");
     if (Context)
         Signer=C2PA_SignerNew(Handler, Handler->C2PA_SignTA_URL);
     if (!Signer)
@@ -964,11 +1071,8 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, boo
     if (IsOk && KeepHistory)
     {
         C2paStream* Stream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&Source), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL);
-        string Ingredient="{\"relationship\":\"parentOf\",\"title\":\""+Json_EscapeString(C2PA_BaseFileName(Global->File_Name.To_UTF8()))+"\"}";
-        IsOk=Stream
-          && c2pa_builder_set_intent(Builder, Edit, Empty)==0
-          && c2pa_builder_add_ingredient_from_stream(Builder, Ingredient.c_str(), "audio/wav", Stream)==0
-          && (!IsModified || Definition.HasMetadataEdited || c2pa_builder_add_action(Builder, "{\"action\":\"c2pa.edited.metadata\"}")==0);
+        string Ingredient=string("{\"label\":")+C2PA_Ingredient_Parent+",\"relationship\":\"parentOf\",\"title\":\""+Json_EscapeString(C2PA_BaseFileName(Global->File_Name.To_UTF8()))+"\"}";
+        IsOk=Stream && c2pa_builder_add_ingredient_from_stream(Builder, Ingredient.c_str(), "audio/wav", Stream)==0;
         if (Stream)
             c2pa_release_stream(Stream);
     }
