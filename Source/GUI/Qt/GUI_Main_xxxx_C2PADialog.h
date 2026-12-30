@@ -41,6 +41,7 @@ private Q_SLOTS:
     //Actions
     void OnMenu_Export              ();
     void OnMenu_Import              ();
+    void OnMenu_Create              ();
     void OnMenu_ClearImport         ();
 
 private:
@@ -57,6 +58,7 @@ private:
     QDialogButtonBox*   Dialog;
     QPushButton*        Export;
     QPushButton*        Import;
+    QPushButton*        Create;
     QPushButton*        ClearImport;
     QLabel*             PendingBanner;
 
