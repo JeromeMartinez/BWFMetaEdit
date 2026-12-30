@@ -428,15 +428,17 @@ static string C2PA_TrustAnchors()
 }
 
 //---------------------------------------------------------------------------
-static C2paContext* C2PA_ContextNew(const string& UserAnchorsPem, const string& TrustAnchorsPem)
+//IsLocal: no network access. By default the library contacts the hosts named in the content of the file (e.g. issuer of an identity)
+static C2paContext* C2PA_ContextNew(const string& UserAnchorsPem, const string& TrustAnchorsPem, bool IsLocal=false)
 {
-    if (UserAnchorsPem.empty() && TrustAnchorsPem.empty())
+    if (UserAnchorsPem.empty() && TrustAnchorsPem.empty() && !IsLocal)
         return c2pa_context_new();
 
     C2paContextBuilder* Builder=c2pa_context_builder_new();
     if (!Builder)
         return NULL;
 
+    bool IsRestricted=false;
     C2paSettings* Settings=c2pa_settings_new();
     if (Settings)
     {
@@ -452,7 +454,14 @@ static C2paContext* C2PA_ContextNew(const string& UserAnchorsPem, const string& 
 
         if (c2pa_settings_update_from_string(Settings, SettingsJson.c_str(), "json")==0)
             c2pa_context_builder_set_settings(Builder, Settings);
+        IsRestricted=IsLocal && c2pa_settings_update_from_string(Settings, "{\"core\":{\"allowed_network_hosts\":[]}}", "json")==0
+                             && c2pa_context_builder_set_settings(Builder, Settings)==0;
         c2pa_free(Settings);
+    }
+    if (IsLocal && !IsRestricted)
+    {
+        c2pa_free(Builder);
+        return NULL;
     }
 
     return c2pa_context_builder_build(Builder);
@@ -481,7 +490,7 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
         return;
     }
 
-    C2paContext* Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors());
+    C2paContext* Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors(), true);
     if (!Context)
     {
         C2PA_ValidateError(Handler, Global, "unable to configure the C2PA library: "+C2PA_LastError());
