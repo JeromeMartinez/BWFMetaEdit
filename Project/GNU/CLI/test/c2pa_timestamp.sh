@@ -91,7 +91,8 @@ for mode in key command sidecar ; do
     testfile="${test}/${mode}.wav"
     cp "${original}" "${testfile}"
     chmod +x "${test}/sign.sh"
-    expect_success "${mode}" ${certificate} ${options} "${testfile}"
+    expect_success "${mode}" -v ${certificate} ${options} "${testfile}"
+    contains "there is no timestamp" "${cmd_stderr}" && error "${test}/${mode}" "timestamp not detected: ${cmd_stderr}"
 
     # timestamp authority in its trust list
     expect_success "${mode}/trusted" ${trust_list} ${tsa_trust_list} --out-C2PA-history --out-C2PA-json "${testfile}"
@@ -105,6 +106,13 @@ for mode in key command sidecar ; do
     contains ",20[^,]*Z (timestamp not trusted),Trusted," "${cmd_stdout}" || error "${test}/${mode}" "no signature date in the history: ${cmd_stdout}"
     expect_code "${mode}/untrusted" "${testfile}" "signingCredential.trusted"
     expect_code "${mode}/untrusted" "${testfile}" "timeStamp.untrusted"
+done
+
+# no timestamp, with and without modification of the metadata
+cp "${original}" "${test}/none.wav"
+for option in --IART=artist "" ; do
+    expect_success "none" -v ${certificate} --C2PA-Sign-TA-URL= --C2PA-Sign-Key="${test}/signer.key" ${option} "${test}/none.wav"
+    expect_stderr "none" "there is no timestamp in the signature"
 done
 
 # not a list of certificates

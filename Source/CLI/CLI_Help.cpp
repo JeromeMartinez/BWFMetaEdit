@@ -235,7 +235,8 @@ std::string Help()
     ToDisplay<<"                        (https://cv.iptc.org/newscodes/digitalsourcetype/)"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Description= Description of the declared action, or of the modification of the metadata if"<<std::endl;
     ToDisplay<<"                        no action is declared (e.g. reason of the modification)"<<std::endl;
-    ToDisplay<<"--C2PA-Sign-TA-URL=     Optional RFC3161 timestamp authority URL"<<std::endl;
+    ToDisplay<<"--C2PA-Sign-TA-URL=     RFC3161 timestamp authority URL. Without a timestamp, the signature is not valid"<<std::endl;
+    ToDisplay<<"                        after the end of the certificate"<<std::endl;
     ToDisplay<<"--C2PA-User-Anchors=    Path to a PEM bundle of additional trust anchor root certificates (signers and"<<std::endl;
     ToDisplay<<"                        timestamp authorities), used when verifying signatures (e.g. for a private/test"<<std::endl;
     ToDisplay<<"                        CA)"<<std::endl;

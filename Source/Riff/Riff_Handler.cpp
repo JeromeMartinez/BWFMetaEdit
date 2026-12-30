@@ -970,6 +970,11 @@ bool Riff_Handler::Open_Internal(const string &FileName)
 }
 
 //---------------------------------------------------------------------------
+#if defined(ENABLE_C2PA)
+static const char* const C2PA_Warning_NoTimeStamp="C2PA, there is no timestamp in the signature, it will not be valid after the end of the certificate";
+#endif // defined(ENABLE_C2PA)
+
+//---------------------------------------------------------------------------
 bool Riff_Handler::Save()
 {
     CriticalSectionLocker CSL(CS);
@@ -1072,7 +1077,7 @@ bool Riff_Handler::Save()
 
         //The signed file is directly created from the original file, which is not modified in case of issue
         if (IsSignedOnly)
-            return Signing.Sign(this, Chunks->Global) && Save_End(string());
+            return Signing.Sign(this, Chunks->Global) && Save_End(C2PA_SignTA_URL.empty()?C2PA_Warning_NoTimeStamp:"");
     }
     #endif // defined(ENABLE_C2PA)
 
@@ -1338,8 +1343,7 @@ bool Riff_Handler::Save()
     if (!C2PA_SignManifestJson.empty())
     {
         Chunks->Global->In.Close();
-        Signing.Sign(this, Chunks->Global);
-        C2PA_Warning.clear();
+        C2PA_Warning=Signing.Sign(this, Chunks->Global) && C2PA_SignTA_URL.empty()?C2PA_Warning_NoTimeStamp:"";
     }
     #endif // defined(ENABLE_C2PA)
 

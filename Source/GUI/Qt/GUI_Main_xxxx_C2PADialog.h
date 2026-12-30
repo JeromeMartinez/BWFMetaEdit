@@ -80,7 +80,7 @@ private:
     static void    Stage               (Core* C, const std::string &FileName, const std::string &SignManifest, bool IsExternal);
 
     //Helpers
-    static bool Create_Form            (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, storage &Storage, std::string &SignManifest_New, std::string &SignManifest_KeepHistory);
+    static bool Create_Form            (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, bool HasTimeStamp, storage &Storage, std::string &SignManifest_New, std::string &SignManifest_KeepHistory);
     QWidget* Build_Summary             ();
     QTableWidget* Build_History        ();
     QLabel*  Build_StatusBanner        ();

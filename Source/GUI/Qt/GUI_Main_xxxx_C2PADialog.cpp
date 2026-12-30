@@ -291,7 +291,7 @@ void GUI_Main_xxxx_C2PADialog::OnMenu_Create ()
     QString Title=QFileInfo(QString::fromUtf8(FileName.c_str())).fileName();
     storage Storage=Storage_Get(C, FileName);
     string SignManifest_New, SignManifest_KeepHistory;
-    if (!Create_Form(this, &Title, 1, Status=="No"?0:1, Storage, SignManifest_New, SignManifest_KeepHistory))
+    if (!Create_Form(this, &Title, 1, Status=="No"?0:1, !C->C2PA_SignTA_URL.empty(), Storage, SignManifest_New, SignManifest_KeepHistory))
         return;
 
     Stage(C, FileName, SignManifest_KeepHistory.empty()?SignManifest_New:SignManifest_KeepHistory, Storage==Storage_External || Storage==Storage_ExternalOnly);
@@ -350,7 +350,7 @@ int GUI_Main_xxxx_C2PADialog::Create_ForAllFiles (Core* C, QWidget* parent)
         Storage=Storage_External;
 
     string SignManifest_New, SignManifest_KeepHistory;
-    if (!Create_Form(parent, NULL, Count, Files_Signed.size(), Storage, SignManifest_New, SignManifest_KeepHistory))
+    if (!Create_Form(parent, NULL, Count, Files_Signed.size(), !C->C2PA_SignTA_URL.empty(), Storage, SignManifest_New, SignManifest_KeepHistory))
         return 0;
     if (SignManifest_KeepHistory.empty())
         SignManifest_KeepHistory=SignManifest_New;
@@ -387,7 +387,7 @@ static QJsonObject Create_Action (const QString &Name, const QString &SourceType
 }
 
 //---------------------------------------------------------------------------
-bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, storage &Storage, string &SignManifest_New, string &SignManifest_KeepHistory)
+bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, bool HasTimeStamp, storage &Storage, string &SignManifest_New, string &SignManifest_KeepHistory)
 {
     //Digital source types (IPTC NewsCodes) relevant for audio
     static const struct
@@ -503,6 +503,12 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
     if (KeepHistory)
         L->addWidget(KeepHistory);
     L->addWidget(External);
+    if (!HasTimeStamp)
+    {
+        QLabel* TimeStamp=new QLabel(tr("There is no timestamp authority in the preferences: the signature will not be valid after the end of the certificate."));
+        TimeStamp->setWordWrap(true);
+        L->addWidget(TimeStamp);
+    }
     L->addWidget(Warning);
     L->addWidget(Buttons);
     Update();
