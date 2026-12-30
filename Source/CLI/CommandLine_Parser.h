@@ -128,6 +128,8 @@ CL_OPTION(MD5_Embed_Overwrite);
 CL_OPTION(Out_C2PA_cout);
 CL_OPTION(Out_C2PA_File);
 CL_OPTION(Out_C2PA_JSON);
+CL_OPTION(Out_C2PA_History_cout);
+CL_OPTION(Out_C2PA_History_File);
 CL_OPTION(C2PA_Verify);
 CL_OPTION(C2PA_Sign);
 CL_OPTION(C2PA_Sign_Manifest);

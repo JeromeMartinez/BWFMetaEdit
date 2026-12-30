@@ -178,6 +178,8 @@ int Parse(Core &C, string &Argument)
     OPTION("--remove-chunks=",                              Chunks_Remove)
     #if defined(ENABLE_C2PA)
     OPTION("--out-c2pa-json",                               Out_C2PA_JSON)
+    OPTION("--out-c2pa-history=",                           Out_C2PA_History_File)
+    OPTION("--out-c2pa-history",                            Out_C2PA_History_cout)
     OPTION("--out-c2pa=",                                   Out_C2PA_File)
     OPTION("--out-c2pa",                                    Out_C2PA_cout)
     OPTION("--c2pa-verify",                                 C2PA_Verify)
@@ -1078,6 +1080,40 @@ CL_OPTION(Out_C2PA_File)
         C.Out_C2PA_FileName.assign(FileName);
 
     return -3; //Continue, one file mode
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(Out_C2PA_History_cout)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    if (C.Cout!=Core::Cout_None)
+    {
+        std::cerr<<"Cannot combine "<<Argument<<" with others display output"<<std::endl;
+        return 1;
+    }
+
+    C.Cout=Core::Cout_C2PA_History;
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(Out_C2PA_History_File)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --out-c2pa-history=(FileName)
+    string FileName=string().assign(Argument, 19, std::string::npos);
+
+    if (FileName=="-")
+        return CL_Out_C2PA_History_cout(C, Argument);
+    else
+        C.Out_C2PA_History_FileName.assign(FileName);
+
+    return -2; //Continue
 }
 
 //---------------------------------------------------------------------------

@@ -120,6 +120,7 @@ private:
     QAction*        Menu_Export_iXML_XML_PerFile;
     QAction*        Menu_Export_cue__XML_PerFile;
     #if defined(ENABLE_C2PA)
+    QAction*        Menu_Export_C2PA_History_Global;
     QAction*        Menu_Export_C2PA_JSON_PerFile;
     #endif // defined(ENABLE_C2PA)
     QMenu*          Menu_Options;
@@ -170,6 +171,7 @@ public Q_SLOTS:
     void OnMenu_Export_iXML_XML_PerFile             ();
     void OnMenu_Export_cue__XML_PerFile             ();
     #if defined(ENABLE_C2PA)
+    void OnMenu_Export_C2PA_History_Global          ();
     void OnMenu_Export_C2PA_JSON_PerFile            ();
     #endif // defined(ENABLE_C2PA)
     void OnMenu_Rules_Tech3285_Req                  (bool);

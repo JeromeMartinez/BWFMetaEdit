@@ -287,6 +287,10 @@ void GUI_Main::Menu_Create()
     connect(Menu_Export_cue__XML_PerFile, SIGNAL(triggered()), this, SLOT(OnMenu_Export_cue__XML_PerFile()));
 
     #if defined(ENABLE_C2PA)
+    Menu_Export_C2PA_History_Global = new QAction(tr("C2PA history (one global CSV file)..."), this);
+    Menu_Export_C2PA_History_Global->setStatusTip(tr("Save the history of the files from their C2PA manifests in a global CSV file"));
+    connect(Menu_Export_C2PA_History_Global, SIGNAL(triggered()), this, SLOT(OnMenu_Export_C2PA_History_Global()));
+
     Menu_Export_C2PA_JSON_PerFile = new QAction(tr("C2PA crJSON (one JSON file per WAV file)"), this);
     #ifdef MACSTORE
     Menu_Export_C2PA_JSON_PerFile->setVisible(false);
@@ -296,6 +300,8 @@ void GUI_Main::Menu_Create()
     #if defined(C2PA_DYNAMIC_LOADING)
     if (!C2PA_Available())
     {
+        Menu_Export_C2PA_History_Global->setEnabled(false);
+        Menu_Export_C2PA_History_Global->setToolTip(tr("C2PA support is not available, please install the plugin."));
         Menu_Export_C2PA_JSON_PerFile->setEnabled(false);
         Menu_Export_C2PA_JSON_PerFile->setToolTip(tr("C2PA support is not available, please install the plugin."));
     }
@@ -324,6 +330,7 @@ void GUI_Main::Menu_Create()
     Menu_Export->addAction(Menu_Export_cue__XML_PerFile);
     #if defined(ENABLE_C2PA)
     Menu_Export->addSeparator();
+    Menu_Export->addAction(Menu_Export_C2PA_History_Global);
     Menu_Export->addAction(Menu_Export_C2PA_JSON_PerFile);
     #endif // defined(ENABLE_C2PA)
 
@@ -1059,6 +1066,29 @@ void GUI_Main::OnMenu_Export_cue__XML_PerFile()
 }
 
 #if defined(ENABLE_C2PA)
+//---------------------------------------------------------------------------
+void GUI_Main::OnMenu_Export_C2PA_History_Global()
+{
+    //User interaction
+    QString FileNamesQ = QFileDialog::getSaveFileName(  this,
+                                                        tr("Save C2PA history..."),
+                                                        QString::fromUtf8(C->OpenSaveFolder.c_str()),
+                                                        "CSV files (*.csv);;All files (*.*)");
+    if (FileNamesQ.isEmpty())
+        return;
+
+    //Configuring
+    C->Out_C2PA_History_FileName=FileNamesQ.toUtf8().data();
+
+    //Running
+    C->Simulation_Enabled=true;
+    C->Batch_Launch();
+    C->Simulation_Enabled=false;
+
+    //Clearing
+    C->Out_C2PA_History_FileName.clear();
+}
+
 //---------------------------------------------------------------------------
 void GUI_Main::OnMenu_Export_C2PA_JSON_PerFile()
 {

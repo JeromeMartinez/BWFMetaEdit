@@ -32,6 +32,12 @@ bool C2PA_Available();
 void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global);
 
 //---------------------------------------------------------------------------
+//History of a file from its manifests (crJSON content), one item per action, the oldest first
+//The values of an item are in the same order as the names. If there is no manifest, there is only one item with the status
+std::vector<std::string> C2PA_History_Names();
+std::vector<std::vector<std::string> > C2PA_History(const std::string& Manifests, const std::string& Status);
+
+//---------------------------------------------------------------------------
 //What is done on the file at the same time as the signature, for the history in the signed manifest
 struct c2pa_operations
 {

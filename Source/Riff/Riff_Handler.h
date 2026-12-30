@@ -110,6 +110,10 @@ public:
     string          Core_Get(bool IsBackuping=false); //FromFile=before modifications
     static string   Technical_Header();
     string          Technical_Get();
+    #if defined(ENABLE_C2PA)
+    static string   C2PA_History_Header();
+    string          C2PA_History_Get(); //One line per action, or one line with only the status if there is no manifest
+    #endif // defined(ENABLE_C2PA)
 
     //---------------------------------------------------------------------------
     //Info

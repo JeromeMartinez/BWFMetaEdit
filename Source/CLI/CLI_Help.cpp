@@ -188,6 +188,10 @@ std::string Help()
     ToDisplay<<"--out-C2PA              Display C2PA crJSON manifest and validation status (disable others displays, allows only one input file)"<<std::endl;
     ToDisplay<<"--out-C2PA=             Save C2PA crJSON manifest in specified file ('-' for current display, allows only one input file)"<<std::endl;
     ToDisplay<<"--out-C2PA-json         Save C2PA crJSON manifest in filename.C2PA.json"<<std::endl;
+    ToDisplay<<"--out-C2PA-history      Display the history of the files from their C2PA manifests, CSV format with one"<<std::endl;
+    ToDisplay<<"                        line per action, the oldest first (disable others displays)"<<std::endl;
+    ToDisplay<<"--out-C2PA-history=     Save the history of the files from their C2PA manifests in the specified CSV file"<<std::endl;
+    ToDisplay<<"                        ('-' for current display), with the new signature if there is one"<<std::endl;
     ToDisplay<<"--C2PA-Verify           Verify C2PA manifest validity and signature"<<std::endl;
     ToDisplay<<"                        If there is no manifest in the file, the external manifest is used if there is"<<std::endl;
     ToDisplay<<"                        one (same name as the file with .c2pa as extension, needed for RF64 and BW64)"<<std::endl;

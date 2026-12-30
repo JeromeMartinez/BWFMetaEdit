@@ -18,6 +18,7 @@ class Core;
 #include <string>
 class QWidget;
 class QLabel;
+class QTableWidget;
 class QTabWidget;
 class QTextEdit;
 class QPushButton;
@@ -81,6 +82,7 @@ private:
     //Helpers
     static bool Create_Form            (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, storage &Storage, std::string &SignManifest_New, std::string &SignManifest_KeepHistory);
     QWidget* Build_Summary             ();
+    QTableWidget* Build_History        ();
     QLabel*  Build_StatusBanner        ();
     QWidget* Build_Manifest            (json_value_s* ManifestValue, int Index, int Count);
     QWidget* Build_ValidationResults   (json_value_s* ValidationResults);

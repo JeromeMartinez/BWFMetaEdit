@@ -46,6 +46,7 @@ public:
         Cout_cue_,
         #if defined(ENABLE_C2PA)
         Cout_C2PA,
+        Cout_C2PA_History,
         #endif // defined(ENABLE_C2PA)
         Cout_XML, //All
     };
@@ -186,6 +187,7 @@ public:
     #if defined(ENABLE_C2PA)
     string                              Out_C2PA_FileName;
     bool                                Out_C2PA_JSON;
+    string                              Out_C2PA_History_FileName;
     bool                                VerifyC2PA;
     bool                                VerifyC2PA_Force;
     string                              C2PA_SignManifestJson;
@@ -273,6 +275,9 @@ protected:
     ZtringList                          Out_Core_CSV_File_Header;
     tinyxml2::XMLDocument*              Out_Core_XML_Doc;
     string                              Out_Core_XML_Buf;
+    #if defined(ENABLE_C2PA)
+    File                                Out_C2PA_History_File;
+    #endif // defined(ENABLE_C2PA)
     void Batch_Begin                    ();
     void Batch_Finish                   ();
     void Batch_Launch                   (handlers::iterator &Handler);
@@ -285,6 +290,7 @@ protected:
     void Batch_Launch_cue_              (handlers::iterator &Handler);
     #if defined(ENABLE_C2PA)
     void Batch_Launch_C2PA              (handlers::iterator &Handler);
+    void Batch_Launch_C2PA_History      (handlers::iterator &Handler);
     #endif // defined(ENABLE_C2PA)
     void Batch_Launch_Write             (handlers::iterator &Handler);
     void Options_Update                 (handlers::iterator &Handler);

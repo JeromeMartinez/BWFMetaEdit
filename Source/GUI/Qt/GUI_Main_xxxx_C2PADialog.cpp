@@ -11,6 +11,7 @@
 #include "GUI/Qt/GUI_Main_xxxx_C2PADialog.h"
 #include "GUI/Qt/GUI_Colors.h"
 #include "Common/Core.h"
+#include "Riff/Riff_C2PA_Helpers.h"
 #include "ZenLib/Ztring.h"
 #include "ZenLib/File.h"
 #include "ThirdParty/json/json.h"
@@ -20,6 +21,8 @@
 #include <QGroupBox>
 #include <QScrollArea>
 #include <QFrame>
+#include <QHeaderView>
+#include <QTableWidget>
 #include <QTabWidget>
 #include <QTextEdit>
 #include <QPushButton>
@@ -36,6 +39,7 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QList>
+#include <QRegularExpression>
 #include <cstdlib>
 using namespace ZenLib;
 using namespace std;
@@ -197,6 +201,8 @@ GUI_Main_xxxx_C2PADialog::GUI_Main_xxxx_C2PADialog(Core* _C, const std::string &
 
     Central=new QTabWidget(this);
     Central->addTab(Scroll,  tr("&Summary"));
+    if (!Manifest.empty())
+        Central->addTab(Build_History(), tr("&History"));
     Central->addTab(RawText, tr("&Raw JSON"));
 
     QVBoxLayout* L=new QVBoxLayout();
@@ -800,4 +806,42 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Summary ()
     free(Root);
 
     return Widget;
+}
+
+//---------------------------------------------------------------------------
+QTableWidget* GUI_Main_xxxx_C2PADialog::Build_History ()
+{
+    static const int Width_Max=400;
+    vector<string> Names=C2PA_History_Names();
+    vector<vector<string> > History=C2PA_History(Manifest, Status);
+
+    QTableWidget* Table=new QTableWidget((int)History.size(), (int)Names.size(), this);
+    Table->setEditTriggers(QAbstractItemView::NoEditTriggers);
+    Table->verticalHeader()->hide();
+    for (int Column=0; Column<Table->columnCount(); Column++)
+    {
+        QString Name=QString::fromUtf8(Names[Column].c_str());
+        Name.replace(QRegularExpression("([a-z])([A-Z])"), "\\1 \\2");
+        Table->setHorizontalHeaderItem(Column, new QTableWidgetItem(Name));
+
+        bool IsEmpty=true;
+        for (int Row=0; Row<Table->rowCount(); Row++)
+        {
+            QTableWidgetItem* Item=new QTableWidgetItem(QString::fromUtf8(History[Row][Column].c_str()));
+            Item->setTextAlignment(Qt::AlignLeft|Qt::AlignTop);
+            Table->setItem(Row, Column, Item);
+            if (!Item->text().isEmpty())
+                IsEmpty=false;
+        }
+        Table->setColumnHidden(Column, IsEmpty);
+    }
+
+    //Long texts are on several lines
+    Table->resizeColumnsToContents();
+    for (int Column=0; Column<Table->columnCount(); Column++)
+        if (Table->columnWidth(Column)>Width_Max)
+            Table->setColumnWidth(Column, Width_Max);
+    Table->resizeRowsToContents();
+
+    return Table;
 }

@@ -3581,6 +3581,38 @@ string Riff_Handler::Technical_Get()
     return List.Read().To_UTF8();
 }
 
+#if defined(ENABLE_C2PA)
+//---------------------------------------------------------------------------
+string Riff_Handler::C2PA_History_Header()
+{
+    string ToReturn="FileName";
+    vector<string> Names=C2PA_History_Names();
+    for (size_t Pos=0; Pos<Names.size(); Pos++)
+        ToReturn+=','+Names[Pos];
+
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+string Riff_Handler::C2PA_History_Get()
+{
+    CriticalSectionLocker CSL(CS);
+
+    ZtringListList Lines;
+    Lines.Separator_Set(0, EOL);
+    Lines.Separator_Set(1, __T(","));
+    vector<vector<string> > History=C2PA_History(Get_Internal("c2pajson"), Get_Internal("C2PA"));
+    for (size_t Line=0; Line<History.size(); Line++)
+    {
+        Lines(Line, 0)=Chunks->Global->File_Name;
+        for (size_t Pos=0; Pos<History[Line].size(); Pos++)
+            Lines(Line, Pos+1).From_UTF8(History[Line][Pos]);
+    }
+
+    return Lines.Read().To_UTF8();
+}
+#endif // defined(ENABLE_C2PA)
+
 //***************************************************************************
 // Info
 //***************************************************************************

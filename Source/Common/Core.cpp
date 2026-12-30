@@ -1362,6 +1362,12 @@ const string& Core::Cout_Get ()
             if (Handler->second.Riff)
                 Text+=Handler->second.Riff->Get("c2pajson")+Ztring(EOL).To_UTF8();
         break;
+    case Cout_C2PA_History:
+        Text=Riff_Handler::C2PA_History_Header()+Ztring(EOL).To_UTF8();
+        for (handlers::iterator Handler=Handlers.begin(); Handler!=Handlers.end(); Handler++)
+            if (Handler->second.Riff)
+                Text+=Handler->second.Riff->C2PA_History_Get()+Ztring(EOL).To_UTF8();
+        break;
     #endif // defined(ENABLE_C2PA)
     case Cout_XML:
         Text=Out_XML_Buf;
@@ -1806,6 +1812,27 @@ void Core::Batch_Begin()
         Out_XML_Doc->InsertEndChild(Out_XML_Doc->NewDeclaration());
         Out_XML_Doc->InsertEndChild(Out_XML_Doc->NewElement("conformance_point_document"));
     }
+
+    #if defined(ENABLE_C2PA)
+    //--out-C2PA-history=file
+    if (!Out_C2PA_History_FileName.empty())
+    {
+        try
+        {
+            if (!Out_C2PA_History_File.Create(Ztring().From_UTF8(Out_C2PA_History_FileName)))
+                throw "--out-C2PA-history=: error during file creation";
+            if (!Out_C2PA_History_File.Write(Ztring().From_UTF8(Riff_Handler::C2PA_History_Header())+EOL))
+                throw "--out-C2PA-history=: error during file writing";
+        }
+        catch (const char *Message)
+        {
+            StdErr(Message);
+            Out_C2PA_History_File.Close();
+            Out_C2PA_History_FileName.clear();
+        }
+        catch (...) {}
+    }
+    #endif // defined(ENABLE_C2PA)
 }
 
 //---------------------------------------------------------------------------
@@ -1818,6 +1845,12 @@ void Core::Batch_Finish()
     //--out-Core-CSV=file
     if (!Out_Core_CSV_FileName.empty())
         Out_Core_CSV_File.Close();
+
+    #if defined(ENABLE_C2PA)
+    //--out-C2PA-history=file
+    if (!Out_C2PA_History_FileName.empty())
+        Out_C2PA_History_File.Close();
+    #endif // defined(ENABLE_C2PA)
 
     //--out-Tech-XML=file
     if (Out_Tech_XML_Doc)
@@ -2014,6 +2047,12 @@ void Core::Batch_Launch(handlers::iterator &Handler)
         Batch_Launch_Write(Handler);
     else if (Handler->second.Riff->IsModified_Get() && !Batch_IsBackuping)
         StdOut(Handler->first+": would be modified (if no simulation)"); //Log
+
+    //C2PA history, with the new signature if there is one
+    #if defined(ENABLE_C2PA)
+    if (!Out_C2PA_History_FileName.empty())
+        Batch_Launch_C2PA_History(Handler);
+    #endif // defined(ENABLE_C2PA)
 }
 
 //---------------------------------------------------------------------------
@@ -2480,6 +2519,17 @@ void Core::Batch_Launch_cue_(handlers::iterator &Handler)
 }
 
 #if defined(ENABLE_C2PA)
+//---------------------------------------------------------------------------
+void Core::Batch_Launch_C2PA_History(handlers::iterator &Handler)
+{
+    if (!Out_C2PA_History_File.Write(Ztring().From_UTF8(Handler->second.Riff->C2PA_History_Get())+EOL))
+    {
+        StdErr("--out-C2PA-history=: error during file writing");
+        Out_C2PA_History_File.Close();
+        Out_C2PA_History_FileName.clear();
+    }
+}
+
 //---------------------------------------------------------------------------
 void Core::Batch_Launch_C2PA(handlers::iterator &Handler)
 {

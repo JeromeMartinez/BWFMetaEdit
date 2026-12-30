@@ -12,6 +12,8 @@
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+#include <map>
+#include <set>
 
 #if defined(_WIN32) || defined(WIN32)
     #undef __TEXT
@@ -521,9 +523,10 @@ static string C2PA_Action(const string& Name, const string& When, const string& 
 
 //---------------------------------------------------------------------------
 //Parameters of actions which are specific to BWF MetaEdit
+static const char* const C2PA_Parameter_Prefix="net.mediaarea.bwfmetaedit.";
 static string C2PA_Parameter(const char* Name, const string& Json)
 {
-    return string("\"net.mediaarea.bwfmetaedit.")+Name+"\":"+Json;
+    return string("\"")+C2PA_Parameter_Prefix+Name+"\":"+Json;
 }
 
 //---------------------------------------------------------------------------
@@ -954,6 +957,510 @@ private:
     json_document(const json_document&);
     json_document& operator=(const json_document&);
 };
+
+//***************************************************************************
+// Validation results
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+//Last part of the URL of an assertion or of a manifest
+static string C2PA_Label(json_value_s* HashedUri)
+{
+    string Url=Json_Text(Json_Find(HashedUri, "url"));
+    return Url.substr(Url.rfind('/')+1);
+}
+
+//---------------------------------------------------------------------------
+//Label of the manifest in an URL, e.g. self#jumbf=/c2pa/urn:c2pa:F9168C5E/c2pa.assertions/c2pa.actions.v2, empty if the URL is
+//relative to a manifest
+static string C2PA_ManifestLabel(json_value_s* HashedUri)
+{
+    string Url=Json_Text(Json_Find(HashedUri, "url"));
+    size_t Begin=Url.find('=')+1;
+    if (!Url.compare(Begin, 1, "/"))
+        Begin++;
+    if (Url.compare(Begin, 5, "c2pa/"))
+        return string();
+    Begin+=5;
+    return Url.substr(Begin, Url.find('/', Begin)-Begin);
+}
+
+//---------------------------------------------------------------------------
+static json_object_element_s* Json_First(json_value_s* Value)
+{
+    json_object_s* Object=Value?json_value_as_object(Value):NULL;
+    return Object?Object->start:NULL;
+}
+
+//---------------------------------------------------------------------------
+static json_array_element_s* Json_FirstItem(json_value_s* Value)
+{
+    json_array_s* Array=Value?json_value_as_array(Value):NULL;
+    return Array?Array->start:NULL;
+}
+
+//---------------------------------------------------------------------------
+//Labels with several instances have a number at the end, e.g. c2pa.ingredient.v3__1
+static bool C2PA_LabelIs(const json_string_s* Label, const char* Name)
+{
+    size_t Size=strlen(Name);
+    return !strncmp(Label->string, Name, Size) && (!Label->string[Size] || !strncmp(Label->string+Size, ".v", 2) || !strncmp(Label->string+Size, "__", 2));
+}
+
+//---------------------------------------------------------------------------
+//Manifest of an ingredient, empty if this assertion is not an ingredient or if this ingredient has no manifest
+static string C2PA_IngredientManifest(json_object_element_s* Assertion)
+{
+    if (!C2PA_LabelIs(Assertion->name, "c2pa.ingredient"))
+        return string();
+    json_value_s* Manifest=Json_Find(Assertion->value, "activeManifest");
+    return C2PA_ManifestLabel(Manifest?Manifest:Json_Find(Assertion->value, "c2pa_manifest")); //Before version 3
+}
+
+//---------------------------------------------------------------------------
+typedef map<string, json_value_s*> c2pa_manifests; //Assertions of each manifest, by label of the manifest
+
+//---------------------------------------------------------------------------
+//Count of uses of each manifest, by the first one or by a manifest which is used. The manifests not used by the active one are
+//ignored, as recommended by the specification: they are not verified, and anybody can add them because their list is not signed
+//WithInputs: also the inputs of a tool ("inputTo"), they are not verified before c2pa-rs 0.91.0
+static map<string, size_t> C2PA_Uses(const c2pa_manifests& Manifests, const string& First, bool WithInputs, const set<string>& Ignored=set<string>())
+{
+    map<string, size_t> Uses;
+    Uses[First]=1;
+    vector<string> List(1, First);
+    for (size_t Pos=0; Pos<List.size(); Pos++)
+    {
+        c2pa_manifests::const_iterator Manifest=Manifests.find(List[Pos]);
+        for (json_object_element_s* Assertion=Manifest==Manifests.end()?NULL:Json_First(Manifest->second); Assertion; Assertion=Assertion->next)
+        {
+            string Label=C2PA_IngredientManifest(Assertion);
+            if (!Label.empty() && !Ignored.count(Label) && (WithInputs || Json_Text(Json_Find(Assertion->value, "relationship"))!="inputTo") && ++Uses[Label]==1)
+                List.push_back(Label);
+        }
+    }
+    return Uses;
+}
+
+//---------------------------------------------------------------------------
+//For the results recorded in an ingredient assertion, the list where they are is not used: nobody verifies it, and there is only one
+//list before version 3. As in the library, an unknown code is a failure
+static bool C2PA_IsFailure(const string& Code)
+{
+    static const char* const Names[]=
+    {
+        ".match", ".validated", ".trusted", ".insideValidity", ".notRevoked", ".accessible", ".additionalExclusionsPresent",
+        ".deprecated", ".unknownProvenance", ".unreferenced", ".ocsp.skipped", ".ocsp.inaccessible", ".ocsp.unknown", ".well-formed",
+    };
+
+    if (!Code.compare(0, 10, "timeStamp.") || !Code.compare(0, 14, "timeOfSigning."))
+        return false; //The manifest is valid without its date
+    for (size_t Pos=0; Pos<sizeof(Names)/sizeof(*Names); Pos++)
+    {
+        size_t Size=strlen(Names[Pos]);
+        if (Code.size()>Size && !Code.compare(Code.size()-Size, Size, Names[Pos]))
+            return false;
+    }
+    return true;
+}
+
+//---------------------------------------------------------------------------
+//Result about a manifest
+struct c2pa_status
+{
+    string Code;
+    string Manifest;        //Label of the manifest it is about
+    string Source;          //Label of the manifest where it is recorded, empty if it is from the library
+    bool IsKnown;           //By the signer of the manifest where it is recorded
+    bool IsFailure;
+
+    //Manifest_Default: if the URL is relative or does not say where it is
+    c2pa_status(json_value_s* Status, bool IsFailure_, const c2pa_manifests& Manifests, const string& Manifest_Default, const string& Source_)
+        : Code(Json_Text(Json_Find(Status, "code"))), Manifest(C2PA_ManifestLabel(Status)), Source(Source_), IsKnown(false), IsFailure(IsFailure_)
+    {
+        if (Manifest.empty())
+        {
+            string Url=Json_Text(Json_Find(Status, "url"));
+            Manifest=Manifests.count(Url)?Url:Manifest_Default;
+        }
+        if (!Source.empty() && C2PA_IsFailure(Code))
+            IsFailure=true;
+    }
+
+    //The manifest is not the one which was signed or used, so its content is from anybody
+    bool IsModified() const
+    {
+        static const char* const Codes[]=
+        {
+            "assertion.hashedURI.mismatch", "assertion.undeclared", "claimSignature.mismatch", "claimSignature.missing",
+            "ingredient.claimSignature.mismatch", "ingredient.claimSignature.missing", "ingredient.hashedURI.mismatch", "ingredient.manifest.mismatch",
+        };
+        return IsFailure && find(Codes, Codes+sizeof(Codes)/sizeof(*Codes), Code)!=Codes+sizeof(Codes)/sizeof(*Codes);
+    }
+};
+typedef vector<c2pa_status> c2pa_statuses;
+
+//---------------------------------------------------------------------------
+static void C2PA_Statuses(c2pa_statuses& Statuses, json_value_s* Results, const c2pa_manifests& Manifests, const string& Manifest_Default, const string& Source=string())
+{
+    static const char* const Names[]={"success", "informational", "failure"};
+    for (size_t Pos=0; Pos<sizeof(Names)/sizeof(*Names); Pos++)
+        for (json_array_element_s* Item=Json_FirstItem(Json_Find(Results, Names[Pos])); Item; Item=Item->next)
+            Statuses.push_back(c2pa_status(Item->value, Pos==2, Manifests, Manifest_Default, Source));
+}
+
+//---------------------------------------------------------------------------
+//Adds the results about the previous manifests recorded in the manifests when they were signed, to the ones from the library, which
+//has only the differences. Such a result is known by a signer only if it is recorded in a manifest which uses the one it is about,
+//and which is used by the active manifest without any modified or not verified manifest between them
+static void C2PA_RecordedStatuses(c2pa_statuses& Statuses, const c2pa_manifests& Manifests, const string& Active)
+{
+    size_t Begin=Statuses.size();
+    for (c2pa_manifests::const_iterator Source=Manifests.begin(); Source!=Manifests.end(); ++Source)
+        for (json_object_element_s* Assertion=Json_First(Source->second); Assertion; Assertion=Assertion->next)
+        {
+            if (!C2PA_LabelIs(Assertion->name, "c2pa.ingredient"))
+                continue;
+            string Manifest=C2PA_IngredientManifest(Assertion);
+            json_value_s* Results=Json_Find(Assertion->value, "validationResults");
+            C2PA_Statuses(Statuses, Json_Find(Results, "activeManifest"), Manifests, Manifest, Source->first);
+            for (json_array_element_s* Item=Json_FirstItem(Json_Find(Results, "ingredientDeltas")); Item; Item=Item->next)
+                C2PA_Statuses(Statuses, Json_Find(Item->value, "validationDeltas"), Manifests, Manifest, Source->first);
+            for (json_array_element_s* Item=Json_FirstItem(Json_Find(Assertion->value, "validationStatus")); Item; Item=Item->next) //Before version 3
+                Statuses.push_back(c2pa_status(Item->value, false, Manifests, Manifest, Source->first));
+        }
+
+    set<string> Modified;
+    for (size_t Pos=0; Pos<Statuses.size(); Pos++)
+        if (Statuses[Pos].IsModified())
+            Modified.insert(Statuses[Pos].Manifest);
+    map<string, size_t> Uses_Intact=C2PA_Uses(Manifests, Active, false, Modified);
+    map<string, size_t> Uses_Source;
+    for (size_t Pos=Begin; Pos<Statuses.size(); Pos++)
+    {
+        c2pa_status& Status=Statuses[Pos];
+        if (!Uses_Intact.count(Status.Source))
+            continue;
+        if (Pos==Begin || Status.Source!=Statuses[Pos-1].Source)
+            Uses_Source=C2PA_Uses(Manifests, Status.Source, true);
+        Status.IsKnown=Status.Manifest.empty() || (Status.Manifest!=Status.Source && Uses_Source.count(Status.Manifest));
+    }
+}
+
+//---------------------------------------------------------------------------
+struct c2pa_validation
+{
+    bool IsDone;
+    bool IsInvalid;
+    bool Manifest_IsInvalid; //Else the only failure is about the content of the file, it was modified after the signature
+    bool IsTrusted;
+    bool IsUntrusted; //Not always the opposite, there may be no result about it, or different results at different dates
+    bool TimeStamp_IsTrusted;
+    bool TimeStamp_IsUntrusted;
+
+    c2pa_validation() : IsDone(false), IsInvalid(false), Manifest_IsInvalid(false), IsTrusted(false), IsUntrusted(false), TimeStamp_IsTrusted(false), TimeStamp_IsUntrusted(false) {}
+
+    void Add(const c2pa_status& Status)
+    {
+        const string& Code=Status.Code;
+        if (!Code.compare(0, 10, "timeStamp."))
+        {
+            TimeStamp_IsTrusted|=Code=="timeStamp.trusted";
+            TimeStamp_IsUntrusted|=Code!="timeStamp.trusted" && Code!="timeStamp.validated";
+        }
+        else if (Code=="signingCredential.untrusted" || (Status.IsFailure && Code=="signingCredential.trusted"))
+            IsUntrusted=true;
+        else if (Code=="signingCredential.trusted")
+            IsTrusted=true;
+        else if (Status.IsFailure)
+        {
+            IsInvalid=IsDone=true;
+            Manifest_IsInvalid|=Code.find("Hash.mismatch")==string::npos; //The name of the hash depends on the format, e.g. assertion.dataHash.mismatch
+        }
+        else if (Code=="claimSignature.validated")
+            IsDone=true;
+    }
+
+    //Recent: only what is different. The certificates may be trusted or not depending on the date and on the lists
+    void Update(const c2pa_validation& Recent)
+    {
+        IsDone|=Recent.IsDone;
+        IsInvalid|=Recent.IsInvalid;
+        Manifest_IsInvalid|=Recent.Manifest_IsInvalid;
+        if (Recent.IsTrusted || Recent.IsUntrusted)
+        {
+            IsTrusted=Recent.IsTrusted;
+            IsUntrusted=Recent.IsUntrusted;
+        }
+        if (Recent.TimeStamp_IsTrusted || Recent.TimeStamp_IsUntrusted)
+        {
+            TimeStamp_IsTrusted=Recent.TimeStamp_IsTrusted;
+            TimeStamp_IsUntrusted=Recent.TimeStamp_IsUntrusted;
+        }
+    }
+
+    const char* Get() const
+    {
+        if (!IsDone)
+            return "Not verified";
+        if (IsInvalid)
+            return Manifest_IsInvalid?"Invalid":"Invalid (content modified after the signature)";
+        return !IsTrusted?"Valid (signer not trusted)":(IsUntrusted?"Valid (signer not always trusted)":"Trusted");
+    }
+};
+
+//***************************************************************************
+// History
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+enum history_name
+{
+    History_Manifest,           //1 is the oldest
+    History_Title,
+    History_Action,
+    History_Date,               //As declared
+    History_Software,
+    History_Description,
+    History_Details,            //All what is not elsewhere
+    History_SourceType,
+    History_Ingredient,
+    History_AttributedToSigner, //"No" if the action is only declared by a user
+    History_AllActionsIncluded,
+    History_ClaimGenerator,
+    History_Signer,
+    History_SignatureDate,      //From the timestamp authority
+    History_Status,             //Of the manifest
+    History_ManifestID,
+    History_Max
+};
+
+//---------------------------------------------------------------------------
+static const char* const History_Names[History_Max]=
+{
+    "Manifest",
+    "Title",
+    "Action",
+    "Date",
+    "Software",
+    "Description",
+    "Details",
+    "SourceType",
+    "Ingredient",
+    "AttributedToSigner",
+    "AllActionsIncluded",
+    "ClaimGenerator",
+    "Signer",
+    "SignatureDate",
+    "Status",
+    "ManifestID",
+};
+
+//---------------------------------------------------------------------------
+static void C2PA_History_Append(string& List, const string& Value, const char* Separator)
+{
+    if (!Value.empty())
+        List+=(List.empty()?"":Separator)+Value;
+}
+
+//---------------------------------------------------------------------------
+static string C2PA_History_Text(json_value_s* Value)
+{
+    if (Value->type==json_type_string)
+        return Json_Text(Value);
+    if (Value->type!=json_type_array)
+        return Json_Write(Value);
+    string ToReturn;
+    for (json_array_element_s* Item=Json_FirstItem(Value); Item; Item=Item->next)
+        C2PA_History_Append(ToReturn, C2PA_History_Text(Item->value), ", ");
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+//Details of an action, except the names which have their own column, sorted because the order in a manifest is random
+static void C2PA_History_Details(map<string, string>& Details, json_value_s* Value, const char* const* Ignored)
+{
+    static const size_t Prefix_Size=strlen(C2PA_Parameter_Prefix);
+    for (json_object_element_s* Element=Json_First(Value); Element; Element=Element->next)
+    {
+        size_t Pos=0;
+        while (Ignored[Pos] && strcmp(Ignored[Pos], Element->name->string))
+            Pos++;
+        if (Ignored[Pos])
+            continue;
+        string Name=Element->name->string;
+        if (!Name.compare(0, Prefix_Size, C2PA_Parameter_Prefix))
+            Name.erase(0, Prefix_Size);
+        Details[Name]=C2PA_History_Text(Element->value);
+    }
+}
+
+//---------------------------------------------------------------------------
+//Text if this is the version 1 of the actions, else an object which has a name and an optional version
+static string C2PA_History_Software(json_value_s* Value)
+{
+    string ToReturn=Json_Text(Value);
+    C2PA_History_Append(ToReturn, Json_Text(Json_Find(Value, "name")), " ");
+    C2PA_History_Append(ToReturn, Json_Text(Json_Find(Value, "version")), " ");
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+static string C2PA_History_Ingredient(json_value_s* Assertions, json_value_s* HashedUri)
+{
+    json_value_s* Ingredient=Json_Find(Assertions, C2PA_Label(HashedUri).c_str());
+    string ToReturn=Json_Text(Json_Find(Ingredient, "dc:title"));
+    string Relationship=Json_Text(Json_Find(Ingredient, "relationship"));
+    if (!Relationship.empty())
+        C2PA_History_Append(ToReturn, '('+Relationship+')', " ");
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+//Same format for all UTC dates
+static string C2PA_History_Date(json_value_s* Value)
+{
+    string ToReturn=Json_Text(Value);
+    if (ToReturn.size()>6 && !ToReturn.compare(ToReturn.size()-6, 6, "+00:00"))
+        ToReturn.replace(ToReturn.size()-6, 6, "Z");
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+static string C2PA_History_Signer(json_value_s* Signature)
+{
+    json_value_s* Subject=Json_Find(Json_Find(Signature, "certificateInfo"), "subject");
+    string ToReturn=Json_Text(Json_Find(Subject, "CN"));
+    string Organization=Json_Text(Json_Find(Subject, "O"));
+    if (ToReturn.empty())
+        return Organization;
+    return Organization.empty()?ToReturn:(ToReturn+" ("+Organization+')');
+}
+
+//---------------------------------------------------------------------------
+vector<string> C2PA_History_Names()
+{
+    return vector<string>(History_Names, History_Names+History_Max);
+}
+
+//---------------------------------------------------------------------------
+vector<vector<string> > C2PA_History(const string& Manifests, const string& Status)
+{
+    vector<vector<string> > ToReturn;
+    json_document Document(Manifests);
+
+    //The active manifest is first, then the most recent
+    vector<json_value_s*> List;
+    c2pa_manifests Store;
+    for (json_array_element_s* Item=Json_FirstItem(Json_Find(Document.Root, "manifests")); Item; Item=Item->next)
+        if (Store.insert(make_pair(Json_Text(Json_Find(Item->value, "label")), Json_Find(Item->value, "assertions"))).second) //The library provides only one of them, several times, if there are several manifests with the same label
+            List.push_back(Item->value);
+    if (List.empty())
+    {
+        vector<string> Item(History_Max);
+        Item[History_Status]=Status;
+        ToReturn.push_back(Item);
+        return ToReturn;
+    }
+    string Active=Json_Text(Json_Find(List[0], "label"));
+    map<string, size_t> Uses=C2PA_Uses(Store, Active, true);
+    map<string, size_t> Uses_Verified=C2PA_Uses(Store, Active, false);
+
+    //Validation when the manifests were used, then the last one, which has only the differences
+    c2pa_statuses Statuses;
+    for (size_t Pos=0; Pos<List.size(); Pos++)
+    {
+        json_value_s* Results=Json_Find(List[Pos], "validationResults");
+        C2PA_Statuses(Statuses, Results, Store, Json_Text(Json_Find(List[Pos], "label")));
+        for (json_array_element_s* Item=Json_FirstItem(Json_Find(List[Pos], "ingredientDeltas")); Item; Item=Item->next)
+            C2PA_Statuses(Statuses, Json_Find(Item->value, "validationDeltas"), Store, string());
+    }
+    C2PA_RecordedStatuses(Statuses, Store, Active);
+    map<string, c2pa_validation> Validations;
+    map<string, c2pa_validation> Validations_Last;
+    for (size_t Pos=0; Pos<Statuses.size(); Pos++)
+        if (Statuses[Pos].Source.empty())
+            Validations_Last[Statuses[Pos].Manifest].Add(Statuses[Pos]);
+        else if (Statuses[Pos].IsKnown || Statuses[Pos].IsFailure) //A recorded failure is not provided by the library, also if it is not known by a signer
+            Validations[Statuses[Pos].Manifest].Add(Statuses[Pos]);
+
+    size_t Count=0;
+    for (size_t Pos=List.size(); Pos; Pos--)
+    {
+        json_value_s* Manifest=List[Pos-1];
+        string Label=Json_Text(Json_Find(Manifest, "label"));
+        if (!Uses.count(Label))
+            continue;
+        vector<string> Item(History_Max);
+        Item[History_Manifest]=Ztring::ToZtring(++Count).To_UTF8();
+        Item[History_ManifestID]=Label;
+
+        json_value_s* Signature=Json_Find(Manifest, "signature");
+        Item[History_Signer]=C2PA_History_Signer(Signature);
+        Item[History_SignatureDate]=C2PA_History_Date(Json_Find(Json_Find(Signature, "timeStampInfo"), "timestamp"));
+        c2pa_validation& Validation=Validations[Label];
+        Validation.Update(Validations_Last[Label]);
+        Item[History_Status]=Uses_Verified.count(Label) || Validation.IsInvalid?Validation.Get():"Not verified";
+        if (!Item[History_SignatureDate].empty() && (!Validation.TimeStamp_IsTrusted || Validation.TimeStamp_IsUntrusted))
+            Item[History_SignatureDate]+=" (timestamp not trusted)";
+
+        json_value_s* Claim=Json_Find(Manifest, "claim.v2");
+        if (!Claim)
+            Claim=Json_Find(Manifest, "claim");
+        Item[History_Title]=Json_Text(Json_Find(Claim, "dc:title"));
+        json_value_s* Generator=Json_Find(Claim, "claim_generator_info");
+        if (json_array_element_s* Generator_First=Json_FirstItem(Generator)) //Version 1
+            Generator=Generator_First->value;
+        Item[History_ClaimGenerator]=C2PA_History_Software(Generator);
+        map<string, bool> Gathered;
+        for (json_array_element_s* Assertion=Json_FirstItem(Json_Find(Claim, "gathered_assertions")); Assertion; Assertion=Assertion->next)
+            Gathered[C2PA_Label(Assertion->value)]=true;
+
+        json_value_s* Assertions=Json_Find(Manifest, "assertions");
+        bool HasAction=false;
+        for (json_object_element_s* Assertion=Json_First(Assertions); Assertion; Assertion=Assertion->next)
+        {
+            if (!C2PA_LabelIs(Assertion->name, "c2pa.actions"))
+                continue;
+            Item[History_AttributedToSigner]=Gathered.count(Assertion->name->string)?"No":"Yes";
+            json_value_s* AllActionsIncluded=Json_Find(Assertion->value, "allActionsIncluded");
+            Item[History_AllActionsIncluded]=AllActionsIncluded?(AllActionsIncluded->type==json_type_true?"Yes":"No"):"";
+
+            for (json_array_element_s* Action=Json_FirstItem(Json_Find(Assertion->value, "actions")); Action; Action=Action->next)
+            {
+                static const char* const Ignored_Action[]={"action", "when", "softwareAgent", "description", "digitalSourceType", "parameters", NULL};
+                static const char* const Ignored_Parameters[]={"ingredient", "ingredients", NULL};
+                json_value_s* Parameters=Json_Find(Action->value, "parameters");
+
+                vector<string> ActionItem=Item;
+                ActionItem[History_Action]=Json_Text(Json_Find(Action->value, "action"));
+                ActionItem[History_Date]=C2PA_History_Date(Json_Find(Action->value, "when"));
+                ActionItem[History_Software]=C2PA_History_Software(Json_Find(Action->value, "softwareAgent"));
+                ActionItem[History_Description]=Json_Text(Json_Find(Action->value, "description"));
+                map<string, string> Details;
+                C2PA_History_Details(Details, Parameters, Ignored_Parameters);
+                C2PA_History_Details(Details, Action->value, Ignored_Action);
+                for (map<string, string>::const_iterator Detail=Details.begin(); Detail!=Details.end(); ++Detail)
+                    C2PA_History_Append(ActionItem[History_Details], Detail->first+": "+Detail->second, "; ");
+                string SourceType=Json_Text(Json_Find(Action->value, "digitalSourceType"));
+                ActionItem[History_SourceType]=SourceType.substr(SourceType.rfind('/')+1);
+                ActionItem[History_Ingredient]=C2PA_History_Ingredient(Assertions, Json_Find(Parameters, "ingredient"));
+                for (json_array_element_s* Ingredient=Json_FirstItem(Json_Find(Parameters, "ingredients")); Ingredient; Ingredient=Ingredient->next)
+                    C2PA_History_Append(ActionItem[History_Ingredient], C2PA_History_Ingredient(Assertions, Ingredient->value), "; ");
+                ToReturn.push_back(ActionItem);
+                HasAction=true;
+            }
+        }
+        if (!HasAction)
+            ToReturn.push_back(Item);
+    }
+
+    return ToReturn;
+}
+
+//***************************************************************************
+// Signature
+//***************************************************************************
 
 //---------------------------------------------------------------------------
 //Identifiers of the file before its modification in the list of ingredients, and of its external manifest
