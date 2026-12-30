@@ -2337,9 +2337,9 @@ bool Riff_Handler::IsValid_Internal(const string &Field_, const string &Value_, 
                              if (Value[7]!='-') //Hyphen
                             Message="8th character must be '-' (FADGI recommandations)";
                         else if (Value[8]< '0' || Value[8]> '3') //Day
-                            Message="9th and 10th characters (Day) must be between '01' and '23' (BWF requirements)";
+                            Message="9th and 10th characters (Day) must be between '01' and '31' (BWF requirements)";
                         else if ((Value[9]< (Value[8]=='0'?'1':'0')) || (Value[9]> (Value[8]=='3'?'1':'9'))) //Only 01-31 //Day
-                            Message="9th and 10th characters (Day) must be between '01' and '23' (BWF requirements)";
+                            Message="9th and 10th characters (Day) must be between '01' and '31' (BWF requirements)";
                     }
                 }
             }
@@ -2365,9 +2365,9 @@ bool Riff_Handler::IsValid_Internal(const string &Field_, const string &Value_, 
             else if (Rules.Tech3285_Rec && Value[7]!='-' && Value[7]!='_' && Value[7]!=':' && Value[7]!=' ' && Value[7]!='.') //Hyphen
                 Message="8th character must be '-', '_', ':', ' ', or '.' (BWF recommendations)";
             else if (Value[8]< '0' || Value[8]> '3') //Day
-                Message="9th and 10th characters (Day) must be between '01' and '23' (BWF requirements)";
+                Message="9th and 10th characters (Day) must be between '01' and '31' (BWF requirements)";
             else if ((Value[9]< (Value[8]=='0'?'1':'0')) || (Value[9]> (Value[8]=='3'?'1':'9'))) //Only 01-31 //Day
-                Message="9th and 10th characters (Day) must be between '01' and '23' (BWF requirements)";
+                Message="9th and 10th characters (Day) must be between '01' and '31' (BWF requirements)";
         }
 
         //If error
@@ -2808,7 +2808,7 @@ bool Riff_Handler::IsValid_Internal(const string &Field_, const string &Value_, 
             if (Value.empty())
                 {}
             else if (Value.size()<=10 && Value.size()!=4 && Value.size()!=7 && Value.size()!=9 && Value.size()!=10)
-                Message="must be YYYY, YYYY--YYYY, YYYY/YYYY, YYYY-MM, or YYYY-MM-DD or YYYY-MM-DD+junk " + Rule;
+                Message=string("must be YYYY, ")+(Rules.FADGI_Rec?"YYYY--YYYY, YYYY/YYYY, YYYY-MM/YYYY-MM, ":"")+"YYYY-MM, or YYYY-MM-DD or YYYY-MM-DD+junk " + Rule;
             else
             {
                      if (Value[0]< '0' || Value[0]> '9') //Year
@@ -2823,13 +2823,27 @@ bool Riff_Handler::IsValid_Internal(const string &Field_, const string &Value_, 
                 {
                      size_t Start=Value[4]=='/'?5:6;
                      if (Value[Start]< '0' || Value[Start]> '9') //Year
-                        Message=string(Start==5?"5th to 8th":"6th to 10th")+" characters (Year) must be between '0000' and '9999' " + Rule;
+                        Message=string(Start==5?"6th to 9th":"7th to 10th")+" characters (Year) must be between '0000' and '9999' " + Rule;
                     else if (Value[Start+1]< '0' || Value[Start+1]> '9') //Year
-                        Message=string(Start==5?"5th to 8th":"6th to 10th")+" characters (Year) must be between '0000' and '9999' " + Rule;
+                        Message=string(Start==5?"6th to 9th":"7th to 10th")+" characters (Year) must be between '0000' and '9999' " + Rule;
                     else if (Value[Start+2]< '0' || Value[Start+2]> '9') //Year
-                        Message=string(Start==5?"5th to 8th":"6th to 10th")+" characters (Year) must be between '0000' and '9999' " + Rule;
+                        Message=string(Start==5?"6th to 9th":"7th to 10th")+" characters (Year) must be between '0000' and '9999' " + Rule;
                     else if (Value[Start+3]< '0' || Value[Start+3]> '9') //Year
-                        Message=string(Start==5?"5th to 8th":"6th to 10th")+" characters (Year) must be between '0000' and '9999' " + Rule;
+                        Message=string(Start==5?"6th to 9th":"7th to 10th")+" characters (Year) must be between '0000' and '9999' " + Rule;
+                }
+                else if (Rules.FADGI_Rec && Value.size()>7 && Value[7]=='/') //Month range (ISO 8601 time interval), YYYY-MM/YYYY-MM or YYYY-MM/MM
+                {
+                    string Start=Value.substr(0, 7);
+                    string End=Value.substr(8);
+                    if (End.size()==2)
+                        End.insert(0, Value, 0, 5); //Elements missing in the end are the ones from the start
+                    string Dates[2]={Start, End};
+                    for (size_t Pos=0; Pos<2 && Message.empty(); Pos++)
+                    {
+                        const string &Date=Dates[Pos];
+                        if (Date.size()!=7 || Date.find_first_not_of("0123456789")!=4 || Date[4]!='-' || Date.find_first_not_of("0123456789", 5)!=string::npos || Date.compare(5, 2, "01")<0 || Date.compare(5, 2, "12")>0)
+                            Message="range of months must be YYYY-MM/YYYY-MM or YYYY-MM/MM " + Rule;
+                    }
                 }
                 else if (Value.size()>=7) //YYYY-DD
                 {
@@ -2844,9 +2858,9 @@ bool Riff_Handler::IsValid_Internal(const string &Field_, const string &Value_, 
                              if (Value[7]!='-') //Hyphen
                             Message="8th character must be '-' " + Rule;
                         else if (Value[8]< '0' || Value[8]> '3') //Day
-                            Message="9th and 10th characters (Day) must be between '01' and '23' " + Rule;
+                            Message="9th and 10th characters (Day) must be between '01' and '31' " + Rule;
                         else if ((Value[9]< (Value[8]=='0'?'1':'0')) || (Value[9]> (Value[8]=='3'?'1':'9'))) //Only 01-31 //Day
-                            Message="9th and 10th characters (Day) must be between '01' and '23' " + Rule;
+                            Message="9th and 10th characters (Day) must be between '01' and '31' " + Rule;
                     }
                 }
             }
