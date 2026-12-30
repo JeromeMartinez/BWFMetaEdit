@@ -126,6 +126,7 @@ public:
     bool                                Errors_Continue;
     bool                                FileNotValid_Skip;
     bool                                WrongExtension_Skip;
+    string                              Directory_Filter; //Pattern for the names of the files in directories (e.g. "*.wav"), empty for all files
     bool                                NewChunksAtTheEnd;
     bool                                GenerateMD5;
     bool                                VerifyMD5;

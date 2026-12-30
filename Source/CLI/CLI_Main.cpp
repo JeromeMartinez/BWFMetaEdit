@@ -62,6 +62,7 @@ int main(int argc, char* argv[])
 
     //Configure core
     Core C;
+    C.Directory_Filter="*.wav"; //Same as GUI, other files in directories are ignored
 
     //Retrieve command line (mainly for Unicode) and parse it
     bool OneFileMode=false;
@@ -152,6 +153,7 @@ int main(int argc, char* argv[])
     #endif
 
     //Parsing
+    bool Files_Missing=false;
     C.Menu_File_Open_Files_Begin();
     for (size_t Pos=0; Pos<In_Core_File_List.size(); Pos++)
         if (C.Menu_File_Import_Core(In_Core_File_List[Pos].To_UTF8())<0)
@@ -165,16 +167,21 @@ int main(int argc, char* argv[])
             return 0; //Stopping on error is requested
         }
     for (size_t Pos=0; Pos<Files.size(); Pos++)
-        C.Menu_File_Open_Files_Continue(Files[Pos].To_UTF8());
+        if (!C.Menu_File_Open_Files_Continue(Files[Pos].To_UTF8()))
+        {
+            std::cerr<<Files[Pos].To_UTF8()<<": No file matching \""<<C.Directory_Filter<<"\" in this directory"<<std::endl;
+            Files_Missing=true;
+        }
 
     //If no filenames (and no options with filenames)
     if (C.Menu_File_Open_Files_Open_Get()==0)
     {
-        std::cout<<Help_Nothing();
+        if (!Files_Missing)
+            std::cout<<Help_Nothing();
         #if defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
         C2PA_Unload();
         #endif // defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
-        return 0;
+        return Files_Missing?1:0;
     }
 
     //Batch
@@ -200,7 +207,7 @@ int main(int argc, char* argv[])
     else
         std::cerr<<C.Text_stderr.str();
 
-    if (C.Text_stderr_Updated_Get())
+    if (C.Text_stderr_Updated_Get() || Files_Missing)
     {
         #if defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
         C2PA_Unload();

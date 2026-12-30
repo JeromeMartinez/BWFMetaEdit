@@ -46,6 +46,7 @@ CL_OPTION(Overwrite_Reject);
 CL_OPTION(C2PA_Reject);
 CL_OPTION(NoPadding_Accept);
 CL_OPTION(Errors_Continue);
+CL_OPTION(Directory_Filter);
 CL_OPTION(Append);
 CL_OPTION(Log_cout);
 CL_OPTION(Simulate);

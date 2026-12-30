@@ -238,11 +238,58 @@ void Core::Menu_File_Open_Files_Begin ()
 }
 
 //---------------------------------------------------------------------------
+//Basic pattern matching, '*' and '?' are supported, case insensitive
+static bool Pattern_Match (const Ztring &Value_, const Ztring &Pattern_)
+{
+    Ztring Value(Value_); Value.MakeLowerCase();
+    Ztring Pattern(Pattern_); Pattern.MakeLowerCase();
+
+    size_t Value_Pos=0, Pattern_Pos=0;
+    size_t Star_Pos=string::npos, Star_Value_Pos=0;
+    while (Value_Pos<Value.size())
+    {
+        if (Pattern_Pos<Pattern.size() && Pattern[Pattern_Pos]==__T('*'))
+        {
+            Star_Pos=Pattern_Pos++;
+            Star_Value_Pos=Value_Pos;
+        }
+        else if (Pattern_Pos<Pattern.size() && (Pattern[Pattern_Pos]==__T('?') || Pattern[Pattern_Pos]==Value[Value_Pos]))
+        {
+            Pattern_Pos++;
+            Value_Pos++;
+        }
+        else if (Star_Pos!=string::npos)
+        {
+            Pattern_Pos=Star_Pos+1;
+            Value_Pos=++Star_Value_Pos; //The last '*' takes one more character
+        }
+        else
+            return false;
+    }
+    while (Pattern_Pos<Pattern.size() && Pattern[Pattern_Pos]==__T('*'))
+        Pattern_Pos++;
+
+    return Pattern_Pos==Pattern.size();
+}
+
+//---------------------------------------------------------------------------
 size_t Core::Menu_File_Open_Files_Continue (const string &FileName)
 {
     ZtringList List;
     if (File::Exists(Ztring().From_UTF8(FileName)))
         List.push_back(Ztring().From_UTF8(FileName));
+    else if (!Directory_Filter.empty() && Dir::Exists(Ztring().From_UTF8(FileName)))
+    {
+        //Only the files with the right name
+        ZtringList List_All=Dir::GetAllFileNames(Ztring().From_UTF8(FileName), (Dir::dirlist_t)(Dir::Include_Files|Dir::Parse_SubDirs));
+        for (size_t Pos=0; Pos<List_All.size(); Pos++)
+        {
+            size_t Name_Pos=List_All[Pos].find_last_of(__T("/\\"));
+            Name_Pos=Name_Pos==string::npos?0:(Name_Pos+1);
+            if (Pattern_Match(List_All[Pos].substr(Name_Pos), Ztring().From_UTF8(Directory_Filter)))
+                List.push_back(List_All[Pos]);
+        }
+    }
     else
     {
         List=Dir::GetAllFileNames(Ztring().From_UTF8(FileName), (Dir::dirlist_t)(Dir::Include_Files|Dir::Parse_SubDirs));

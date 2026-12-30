@@ -47,6 +47,10 @@ std::string Help()
     ToDisplay<<"                        Continue parsing if:"<<std::endl;
     ToDisplay<<"--continue-errors       There is an error in one or more input files"<<std::endl;
     ToDisplay<<""<<std::endl;
+    ToDisplay<<"                        Files in directories (subdirectories are included):"<<std::endl;
+    ToDisplay<<"--directory-filter=     Handle only files with a name matching the pattern ('*' and '?' are supported)"<<std::endl;
+    ToDisplay<<"                        (default is *.wav, * for all files, not applied to files directly specified)"<<std::endl;
+    ToDisplay<<""<<std::endl;
     ToDisplay<<"                        File modification options:"<<std::endl;
     ToDisplay<<"--append, -a            Place new or expanded chunks at the end of the file"<<std::endl;
     ToDisplay<<""<<std::endl;

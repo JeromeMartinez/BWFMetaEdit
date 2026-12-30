@@ -95,6 +95,7 @@ int Parse(Core &C, string &Argument)
     OPTION("--reject-c2pa",                                 C2PA_Reject)
     OPTION("--accept-nopadding",                            NoPadding_Accept)
     OPTION("--continue-errors",                             Errors_Continue)
+    OPTION("--directory-filter=",                           Directory_Filter)
 
     OPTION("--append",                                      Append)
     OPTION("-a",                                            Append)
@@ -261,6 +262,15 @@ CL_OPTION(Errors_Continue)
     UNUSED_PARAMETER(Argument);
 
     C.Errors_Continue=true;
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(Directory_Filter)
+{
+    //Form : --directory-filter=(Pattern)
+    C.Directory_Filter.assign(Argument, 19, std::string::npos);
 
     return -2; //Continue
 }
