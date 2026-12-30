@@ -1260,11 +1260,13 @@ CL_OPTION(Default)
     if (Egal_Pos && Argument[Egal_Pos-1]=='+')
         Append=true;
 
-    #ifdef _WIN32
-    Ztring Field(Ztring().From_UTF8(Argument), 2, Egal_Pos-(Append?3:2)); Field.MakeLowerCase();
-    #else
-    Ztring Field(Ztring().From_Local(Argument), 2, Egal_Pos-(Append?3:2)); Field.MakeLowerCase();
-    #endif
+    //Only the name of the field is converted, the conversion of the whole argument fails (empty result) if the value is not compatible with the locale
+    if (Egal_Pos<(Append?3:2))
+    {
+        std::cerr<<Argument<<" is unknown"<<std::endl;
+        return 1;
+    }
+    Ztring Field(Ztring().From_UTF8(Argument.substr(2, Egal_Pos-(Append?3:2)))); Field.MakeLowerCase();
     if (Field!=__T("description")
      && Field!=__T("originator")
      && Field!=__T("originatorreference")
