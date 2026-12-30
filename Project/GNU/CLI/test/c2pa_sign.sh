@@ -56,12 +56,20 @@ expect_failure "invalid/algorithm" ${sign} --C2PA-Sign-Algorithm=unknown --IART=
 expect_same "invalid/algorithm" "${original}" "${testfile}"
 expect_failure "invalid/other-algorithm" ${sign} --C2PA-Sign-Algorithm=es384 --IART="other" "${testfile}"
 expect_same "invalid/other-algorithm" "${original}" "${testfile}"
+for option in "" --IART="other" ; do
+    expect_failure "invalid/other-key${option}" ${sign} --C2PA-Sign-Key=${test}/ca.key ${option} "${testfile}"
+    expect_stderr "invalid/other-key${option}" "C2PA signing failed, the file is not modified"
+    expect_same "invalid/other-key${option}" "${original}" "${testfile}"
+done
 
-# timestamp authority not reachable: known only after the write, the file must be valid, without signature
+# timestamp authority not reachable: known only after the write if there is one, the file must be valid, without signature
 testfile="${test}/timestamp.wav"
 cp "${original}" "${testfile}"
+expect_failure "timestamp/not-modified" ${sign} --C2PA-Sign-TA-URL=http://127.0.0.1:9/ "${testfile}"
+expect_stderr "timestamp/not-modified" "C2PA signing failed, the file is not modified"
+expect_same "timestamp/not-modified" "${original}" "${testfile}"
 expect_failure "timestamp" ${sign} --C2PA-Sign-TA-URL=http://127.0.0.1:9/ --IART="other" "${testfile}"
-expect_stderr "timestamp" "C2PA signing failed"
+expect_stderr "timestamp" "C2PA signing failed, the file is modified but not signed"
 [ ! -e "${testfile}.c2pasign.tmp" ] || error "${test}/timestamp" "temporary file not removed"
 expect_success "timestamp" --out-tech "${testfile}"
 expect_status "timestamp" "No"

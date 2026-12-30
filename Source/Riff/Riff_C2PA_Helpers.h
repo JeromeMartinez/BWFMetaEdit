@@ -65,7 +65,10 @@ private:
     C2PA_Signing& operator=(const C2PA_Signing&);
 
     bool Sign_Sidecar(Riff_Handler* Handler, Riff_Base::global* Global);
+    std::string Failure_Get(bool IsWritten, const std::string& Error) const; //IsWritten: the modified file is already written
 
+    bool            IsModified; //There are other modifications of the file
+    bool            KeepHistory; //The existing manifest is kept as history
     C2paContext*    Context;
     C2paSigner*     Signer; //NULL with an external manifest, the signer belongs to the context
     C2paBuilder*    Builder;

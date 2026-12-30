@@ -1301,7 +1301,7 @@ static string C2PA_FileReplace(const Ztring& Name_New, const Ztring& Name)
 
 //---------------------------------------------------------------------------
 C2PA_Signing::C2PA_Signing()
-: Context(NULL), Signer(NULL), Builder(NULL)
+: IsModified(false), KeepHistory(false), Context(NULL), Signer(NULL), Builder(NULL)
 {
 }
 
@@ -1389,7 +1389,8 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, con
 
     //The file before its modification is the source of the signed one, with its manifest (history) if there is one,
     //except if the user states something else
-    bool KeepHistory=Global->C2PA && !Definition.HasOrigin;
+    IsModified=Operations.IsModified;
+    KeepHistory=Global->C2PA && !Definition.HasOrigin;
     if (Global->C2PA && Definition.HasOrigin)
         C2PA_Warning(Handler, Global, "C2PA signing, the history of the existing manifest is not kept because the signing manifest already declares the origin of the content");
 
@@ -1433,13 +1434,21 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, con
         return false;
     }
 
-    if (!C2PA_SignTrial(Handler, Builder))
+    //Without other modifications there is no need of a trial, the file is replaced only if signing is successful
+    if (IsModified && !C2PA_SignTrial(Handler, Builder))
     {
-        C2PA_Error(Handler, Global, "C2PA signing failed, the file is not modified: "+C2PA_LastError()+(KeepHistory?" (if the existing manifest is damaged, it can be replaced by using a signing manifest with a c2pa.created or c2pa.opened action)":""));
+        C2PA_Error(Handler, Global, Failure_Get(false, C2PA_LastError()));
         return false;
     }
 
     return true;
+}
+
+//---------------------------------------------------------------------------
+string C2PA_Signing::Failure_Get(bool IsWritten, const string& Error) const
+{
+    return string("C2PA signing failed, the file is ")+(IsWritten?"modified but not signed":"not modified")+": "+Error
+          +(!IsWritten && KeepHistory?" (if the existing manifest is damaged, it can be replaced by using a signing manifest with a c2pa.created or c2pa.opened action)":"");
 }
 
 //---------------------------------------------------------------------------
@@ -1486,7 +1495,7 @@ bool C2PA_Signing::Sign(Riff_Handler* Handler, Riff_Base::global* Global)
     if (Result<0)
     {
         File::Delete(TempFileName);
-        C2PA_Error(Handler, Global, "C2PA signing failed: "+Error);
+        C2PA_Error(Handler, Global, Failure_Get(IsModified, Error));
         return false;
     }
 
@@ -1529,7 +1538,7 @@ bool C2PA_Signing::Sign_Sidecar(Riff_Handler* Handler, Riff_Base::global* Global
     fclose(Source.F);
     if (Manifest_Size<=0 || !Manifest)
     {
-        C2PA_Error(Handler, Global, "C2PA signing failed: "+C2PA_LastError());
+        C2PA_Error(Handler, Global, Failure_Get(IsModified, C2PA_LastError()));
         return false;
     }
 

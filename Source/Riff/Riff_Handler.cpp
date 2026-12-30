@@ -993,12 +993,13 @@ bool Riff_Handler::Save()
     int16u CodePage=Write_CodePage?CodePage_Get(Encoding):0;
     bool CodePage_IsModified=CodePage && (!Chunks->Global->CSET || Chunks->Global->CSET->codePage!=CodePage);
 
-    bool IsExternalOnly=false; //No modification of the file, only a C2PA signature written in an external file
+    bool IsWritten=true;
     #if defined(ENABLE_C2PA)
-    IsExternalOnly=C2PA_SignSidecar && !C2PA_SignManifestJson.empty() && !CodePage_IsModified && !IsModified_Get_Internal(true);
+    bool IsSignedOnly=!C2PA_SignManifestJson.empty() && !CodePage_IsModified && !IsModified_Get_Internal(true); //C2PA signature without any other modification
+    IsWritten=!IsSignedOnly || !C2PA_SignSidecar;
     #endif // defined(ENABLE_C2PA)
 
-    if (IsReadOnly_Get_Internal() && !IsExternalOnly)
+    if (IsWritten && IsReadOnly_Get_Internal())
     {
         if (CodePage_IsModified || IsModified_Get_Internal())
             Errors<<Chunks->Global->File_Name.To_UTF8()<<": Is read only"<<endl;
@@ -1069,11 +1070,9 @@ bool Riff_Handler::Save()
         if (!Signing.Prepare(this, Chunks->Global, Operations))
             return false;
 
-        if (IsExternalOnly)
-        {
-            Signing.Sign(this, Chunks->Global);
-            return Save_End();
-        }
+        //The signed file is directly created from the original file, which is not modified in case of issue
+        if (IsSignedOnly)
+            return Signing.Sign(this, Chunks->Global) && Save_End();
     }
     #endif // defined(ENABLE_C2PA)
 
