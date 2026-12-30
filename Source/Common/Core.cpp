@@ -2653,6 +2653,8 @@ void Core::Options_Update(handlers::iterator &Handler)
             Handler->second.Riff->C2PA_SignManifestJson=C2PA_SignManifestJson;
         if (C2PA_SignSidecar)
             Handler->second.Riff->C2PA_SignSidecar=true;
+        if (!C2PA_SignParent.empty())
+            Handler->second.Riff->C2PA_SignParent=C2PA_SignParent;
         #endif //defined(ENABLE_C2PA)
 
         bool IsModified_Old=Handler->second.Riff->IsModified_Get();

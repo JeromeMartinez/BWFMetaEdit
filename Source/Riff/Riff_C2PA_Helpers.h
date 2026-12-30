@@ -63,7 +63,8 @@ public:
     C2PA_Signing();
     ~C2PA_Signing();
 
-    bool Prepare(Riff_Handler* Handler, Riff_Base::global* Global, const c2pa_operations& Operations);
+    //Parent: file declared by the user as the one from which the signed file is made, NULL if there is none
+    bool Prepare(Riff_Handler* Handler, Riff_Base::global* Global, Riff_Base::global* Parent, const c2pa_operations& Operations);
     bool Sign(Riff_Handler* Handler, Riff_Base::global* Global);
 
 private:
@@ -74,7 +75,7 @@ private:
     std::string Failure_Get(bool IsWritten, const std::string& Error) const; //IsWritten: the modified file is already written
 
     bool            IsModified; //There are other modifications of the file
-    bool            KeepHistory; //The existing manifest is kept as history
+    bool            KeepHistory; //The existing manifest (of the parent file if there is one) is kept as history
     C2paContext*    Context;
     C2paSigner*     Signer; //NULL with an external manifest, the signer belongs to the context
     C2paBuilder*    Builder;

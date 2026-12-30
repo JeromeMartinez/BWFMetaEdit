@@ -16,6 +16,7 @@
 #include "ZenLib/File.h"
 #include "ThirdParty/json/json.h"
 #include <QLabel>
+#include <QHBoxLayout>
 #include <QVBoxLayout>
 #include <QFormLayout>
 #include <QGroupBox>
@@ -290,11 +291,15 @@ void GUI_Main_xxxx_C2PADialog::OnMenu_Create ()
 {
     QString Title=QFileInfo(QString::fromUtf8(FileName.c_str())).fileName();
     storage Storage=Storage_Get(C, FileName);
-    string SignManifest_New, SignManifest_KeepHistory;
-    if (!Create_Form(this, &Title, 1, Status=="No"?0:1, !C->C2PA_SignTA_URL.empty(), Storage, SignManifest_New, SignManifest_KeepHistory))
+    string SignManifest_New, SignManifest_KeepHistory, SignParent;
+    if (!Create_Form(this, &Title, 1, Status=="No"?0:1, !C->C2PA_SignTA_URL.empty(), Storage, SignManifest_New, SignManifest_KeepHistory, &SignParent))
         return;
 
-    Stage(C, FileName, SignManifest_KeepHistory.empty()?SignManifest_New:SignManifest_KeepHistory, Storage==Storage_External || Storage==Storage_ExternalOnly);
+    bool IsExternal=Storage==Storage_External || Storage==Storage_ExternalOnly;
+    if (SignManifest_KeepHistory.empty())
+        Stage(C, FileName, SignManifest_New, IsExternal, SignParent);
+    else
+        Stage(C, FileName, SignManifest_KeepHistory, IsExternal);
     SignManifestPath.clear();
     Update_PendingBanner();
 }
@@ -311,8 +316,9 @@ GUI_Main_xxxx_C2PADialog::storage GUI_Main_xxxx_C2PADialog::Storage_Get (Core* C
 }
 
 //---------------------------------------------------------------------------
-void GUI_Main_xxxx_C2PADialog::Stage (Core* C, const string &FileName, const string &SignManifest, bool IsExternal)
+void GUI_Main_xxxx_C2PADialog::Stage (Core* C, const string &FileName, const string &SignManifest, bool IsExternal, const string &SignParent)
 {
+    C->Set(FileName, "C2PASignParent", SignParent);
     C->Set(FileName, "C2PASignSidecar", IsExternal?"Yes":string());
     C->Set(FileName, "C2PASignManifest", SignManifest);
 }
@@ -368,6 +374,10 @@ int GUI_Main_xxxx_C2PADialog::Create_ForAllFiles (Core* C, QWidget* parent)
 }
 
 //---------------------------------------------------------------------------
+//Origin of the content which is not a digital source type: another file
+static const char* const Origin_Parent="parent";
+
+//---------------------------------------------------------------------------
 //Assertion with one action declared by the user
 static QJsonObject Create_Action (const QString &Name, const QString &SourceType, const QString &Description)
 {
@@ -387,7 +397,7 @@ static QJsonObject Create_Action (const QString &Name, const QString &SourceType
 }
 
 //---------------------------------------------------------------------------
-bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, bool HasTimeStamp, storage &Storage, string &SignManifest_New, string &SignManifest_KeepHistory)
+bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, bool HasTimeStamp, storage &Storage, string &SignManifest_New, string &SignManifest_KeepHistory, string* SignParent)
 {
     //Digital source types (IPTC NewsCodes) relevant for audio
     static const struct
@@ -441,6 +451,25 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
     for (size_t Pos=0; Pos<sizeof(SourceTypes)/sizeof(*SourceTypes); Pos++)
         SourceType->addItem(tr(SourceTypes[Pos].Text), QString::fromLatin1(SourceTypes[Pos].Code));
 
+    //Or the origin is another file, with its own history
+    QLineEdit* Parent=new QLineEdit();
+    Parent->setReadOnly(true);
+    QPushButton* Parent_Browse=new QPushButton(tr("Browse..."));
+    connect(Parent_Browse, &QPushButton::clicked, &Form, [&Form, Parent](bool)
+    {
+        QString Name=QFileDialog::getOpenFileName(&Form, tr("Source file"), QString(), "Wave files (*.wav);;All files (*.*)");
+        if (!Name.isEmpty())
+            Parent->setText(Name);
+    });
+    QWidget* Parent_Row=new QWidget();
+    QHBoxLayout* Parent_Layout=new QHBoxLayout(Parent_Row);
+    Parent_Layout->setContentsMargins(0, 0, 0, 0);
+    Parent_Layout->addWidget(Parent);
+    Parent_Layout->addWidget(Parent_Browse);
+    QLabel* Parent_Label=new QLabel(tr("Source file:"));
+    if (SignParent)
+        SourceType->addItem(tr("Made from another file (e.g. access copy of a preservation master)"), QString::fromLatin1(Origin_Parent));
+
     QComboBox* Action=new QComboBox();
     Action->addItem(tr("None"));
     for (size_t Pos=0; Pos<sizeof(Actions)/sizeof(*Actions); Pos++)
@@ -474,12 +503,17 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
         bool IsUsed=Count_Signed<Count || IsRequired;
         SourceType->setItemText(0, IsRequired?tr("Select..."):IsUsed?tr("Existing file, not stated"):tr("As stated in the existing manifest"));
         SourceType->setEnabled(IsUsed);
-        Description->setEnabled((IsUsed && SourceType->currentIndex()>0) || Action->currentIndex()>0);
+        bool IsParent=IsUsed && SourceType->currentData().toString()==QLatin1String(Origin_Parent);
+        Parent_Label->setVisible(IsParent);
+        Parent_Row->setVisible(IsParent);
+        Action->setItemText(0, IsParent?tr("Select..."):tr("None")); //What was done from the source file is required
+        Description->setEnabled((IsUsed && SourceType->currentIndex()>0 && !IsParent) || Action->currentIndex()>0);
         Warning->setVisible(IsRequired);
-        Ok->setEnabled(!IsRequired || SourceType->currentIndex()>0);
+        Ok->setEnabled((!IsRequired || SourceType->currentIndex()>0) && (!IsParent || (!Parent->text().isEmpty() && Action->currentIndex()>0)));
     };
     connect(SourceType, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), &Form, [Update](int) {Update();});
     connect(Action, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), &Form, [Update](int) {Update();});
+    connect(Parent, &QLineEdit::textChanged, &Form, [Update](const QString&) {Update();});
     if (KeepHistory)
         connect(KeepHistory, &QCheckBox::toggled, &Form, [Update](bool) {Update();});
     connect(Buttons, SIGNAL(accepted()), &Form, SLOT(accept()));
@@ -489,6 +523,7 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
     if (Title)
         Fields->addRow(tr("Title:"), Title);
     Fields->addRow(tr("Origin of the content:"), SourceType);
+    Fields->addRow(Parent_Label, Parent_Row);
     Fields->addRow(tr("Declared action:"), Action);
     Fields->addRow(tr("Description:"), Description);
 
@@ -531,7 +566,12 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
     if (KeepHistory && KeepHistory->isChecked())
         SignManifest_KeepHistory=QJsonDocument(SignManifest).toJson(QJsonDocument::Compact).toStdString();
 
-    if (SourceType->currentIndex()>0)
+    if (SourceType->currentData().toString()==QLatin1String(Origin_Parent))
+    {
+        if (SignParent)
+            *SignParent=Parent->text().toUtf8().data();
+    }
+    else if (SourceType->currentIndex()>0)
     {
         //If there is also a declared action, the description is about this action
         Assertions.prepend(Create_Action("c2pa.created", SourceType->currentData().toString(), Assertions.isEmpty()?Description->text():QString()));
@@ -750,6 +790,9 @@ void GUI_Main_xxxx_C2PADialog::Update_PendingBanner ()
 
     bool IsExternal=!C->Get(FileName, "C2PASignSidecar").empty();
     QString Text=IsExternal?tr("A signing manifest is staged and will be applied when this file is saved, the signed manifest will be in a separate file"):tr("A signing manifest is staged and will be applied when this file is saved");
+    string SignParent=C->Get(FileName, "C2PASignParent");
+    if (!SignParent.empty())
+        Text+=tr(", made from %1").arg(QFileInfo(QString::fromUtf8(SignParent.c_str())).fileName());
     if (!SignManifestPath.empty())
         Text+=": "+QFileInfo(QString::fromUtf8(SignManifestPath.c_str())).fileName();
     PendingBanner->setText(QString(QChar(0x270D))+" "+Text);

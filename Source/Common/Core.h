@@ -202,6 +202,7 @@ public:
     string                              C2PA_TSATrustList;
     bool                                C2PA_SignMetadata;
     bool                                C2PA_SignSidecar;
+    string                              C2PA_SignParent;
     string                              C2PA_SignAction;
     string                              C2PA_SignSourceType;
     string                              C2PA_SignDescription;

@@ -1503,8 +1503,9 @@ struct C2PA_Definition
 
     //Returns the issue, or an empty string if there is no issue
     //IsConverted: the RF64 or BW64 file is converted to RIFF
-    //Parent_Json: file before its modification, as an ingredient. Empty if it is added later by reading the file
-    string Parse(const Riff_Handler* Handler, const string& FileName, bool IsConverted, const string& Parent_Json, const c2pa_operations& Operations)
+    //HasParent: the user declares the file from which the signed file is made
+    //Parent_Json: this file, or else the signed file before its modification, as an ingredient. Empty if it is added later by reading the file
+    string Parse(const Riff_Handler* Handler, const string& FileName, bool IsConverted, bool HasParent, const string& Parent_Json, const c2pa_operations& Operations)
     {
         string When=C2PA_Now();
 
@@ -1562,6 +1563,10 @@ struct C2PA_Definition
                     HasOrigin=true;
                 Ingredients_List+=Json_Write(Element->value)+',';
             }
+        if (HasOrigin && HasParent)
+            return "the origin of the content is stated twice, by the parent file and by the signing manifest or the declared action";
+        if (HasParent && !HasActions)
+            return "there is a parent file without declared action (see --C2PA-Sign-Action=, e.g. c2pa.transcoded)";
 
         //Actions done by BWF MetaEdit, each one being preceded by a comma
         string Parent=string("\"ingredientIds\":[")+C2PA_Ingredient_Parent+']';
@@ -1574,11 +1579,11 @@ struct C2PA_Definition
         }
         string Done;
         if (IsConverted)
-            Done+=','+C2PA_Action("c2pa.repackaged", When, HasOrigin?string():Parent);
+            Done+=','+C2PA_Action("c2pa.repackaged", When, HasOrigin || HasParent?string():Parent);
         if (IsModified && !Origin_IsModified)
         {
             string Parameters=C2PA_Parameter("audioDataModified", "false"); //Audio is never modified by BWF MetaEdit
-            if (HasOrigin)
+            if (HasOrigin || HasParent)
                 Parameters+=AudioMD5;
             if (!Operations.Fields.empty())
                 Parameters+=','+C2PA_Parameter("modifiedFields", Operations.Fields);
@@ -1593,7 +1598,7 @@ struct C2PA_Definition
         {
             List+="{\"label\":\"c2pa.actions.v2\",\"created\":true,\"data\":{\"allActionsIncluded\":";
             List+=HasActions?"false":"true"; //We do not know if the list from the user is complete
-            List+=",\"actions\":["+C2PA_Action("c2pa.opened", When, Parent+AudioMD5)+Done+"]}}";
+            List+=",\"actions\":["+C2PA_Action("c2pa.opened", When, HasParent?Parent:Parent+AudioMD5)+Done+"]}}";
         }
         for (size_t Pos=0; Pos<Assertions_List.size(); Pos++)
             List+=(List.empty()?"":",")+(Assertions_List[Pos]==Origin?Origin_Get(Origin, Done):Json_Write(Assertions_List[Pos]));
@@ -1623,7 +1628,7 @@ struct C2PA_Definition
         return string();
     }
 
-    //File before its modification, as an ingredient
+    //File from which the signed file is made, as an ingredient
     //ValidationResults: result of the verification of its external manifest if there is one, JSON content
     static string Parent_Get(const string& FileName, const string& ValidationResults=string())
     {
@@ -2011,7 +2016,7 @@ C2PA_Signing::~C2PA_Signing()
 }
 
 //---------------------------------------------------------------------------
-bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, const c2pa_operations& Operations)
+bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, Riff_Base::global* Parent, const c2pa_operations& Operations)
 {
     if (!C2PA_Available())
     {
@@ -2066,12 +2071,35 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, con
     string External_Issue, External_Data, External_Results;
     if (IsExternal)
         External_Issue=C2PA_ExternalGet(Handler, Global, Source, External_Data, External_Results);
+    bool IsConverted=!IsRiff && !Global->ds64;
 
-    string Parent;
+    //Origin of the signed file: the one declared by the user, else the file itself before its modification
+    Riff_Base::global* Origin=Parent?Parent:Global;
+    string Origin_FileName=Origin->File_Name.To_UTF8();
+    if (Parent)
+    {
+        fclose(Source.F);
+        Source.F=C2PA_FileOpen(Parent->File_Name, false);
+        if (!Source.F)
+        {
+            C2PA_Error(Handler, Global, "C2PA signing, unable to open "+Origin_FileName);
+            return false;
+        }
+        IsRiff=C2PA_IsRiff(Source.F);
+        IsExternal=Parent->C2PA && !Parent->C2PA->File_Name.empty();
+        External_Data.clear();
+        External_Results.clear();
+        if (!Handler->C2PA_SignSidecar)
+            External_Issue.clear(); //The external manifest of the signed file is neither used nor replaced
+        if (IsExternal && External_Issue.empty())
+            External_Issue=C2PA_ExternalGet(Handler, Parent, Source, External_Data, External_Results);
+    }
+
+    string Parent_Json;
     if (IsExternal || !IsRiff)
-        Parent=C2PA_Definition::Parent_Get(Global->File_Name.To_UTF8(), External_Results);
+        Parent_Json=C2PA_Definition::Parent_Get(Origin_FileName, External_Results);
     C2PA_Definition Definition;
-    string Issue=Definition.Parse(Handler, Global->File_Name.To_UTF8(), !IsRiff && !Global->ds64, Parent, Operations);
+    string Issue=Definition.Parse(Handler, Global->File_Name.To_UTF8(), IsConverted, Parent!=NULL, Parent_Json, Operations);
     if (Issue.empty() && (!Definition.HasOrigin || Handler->C2PA_SignSidecar)) //Else the external manifest is neither used nor replaced
         Issue=External_Issue;
     if (!Issue.empty())
@@ -2084,9 +2112,9 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, con
     //The file before its modification is the source of the signed one, with its manifest (history) if there is one,
     //except if the user states something else
     IsModified=Operations.IsModified;
-    KeepHistory=Global->C2PA && !Definition.HasOrigin;
-    if (Global->C2PA && Definition.HasOrigin)
-        C2PA_Warning(Handler, Global, "C2PA signing, the history of the existing manifest is not kept because the signing manifest already declares the origin of the content");
+    KeepHistory=Origin->C2PA && !Definition.HasOrigin;
+    if (Global->C2PA && (Definition.HasOrigin || Parent))
+        C2PA_Warning(Handler, Global, "C2PA signing, the history of the existing manifest is not kept because another origin of the content is stated");
 
     Signer=C2PA_SignerNew(Handler, Handler->C2PA_SignTA_URL);
     bool HasSigner=Signer!=NULL;
@@ -2117,7 +2145,7 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, con
         else if (IsExternal)
             IsOk=c2pa_builder_add_resource(Builder, C2PA_Ingredient_Manifest, Stream)==0;
         else
-            IsOk=c2pa_builder_add_ingredient_from_stream(Builder, C2PA_Definition::Parent_Get(Global->File_Name.To_UTF8()).c_str(), "audio/wav", Stream)==0;
+            IsOk=c2pa_builder_add_ingredient_from_stream(Builder, C2PA_Definition::Parent_Get(Origin_FileName).c_str(), "audio/wav", Stream)==0;
         if (Stream)
             c2pa_release_stream(Stream);
     }

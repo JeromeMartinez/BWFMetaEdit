@@ -225,6 +225,11 @@ std::string Help()
     ToDisplay<<"                        not modified, and may be read only. Needed for RF64 and BW64"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Metadata    Add bext and INFO fields (title, artist, date, description...) to the signed"<<std::endl;
     ToDisplay<<"                        manifest"<<std::endl;
+    ToDisplay<<"--C2PA-Sign-Parent=     WAV file from which the signed file is made, e.g. the preservation master of an"<<std::endl;
+    ToDisplay<<"                        access copy. It replaces the statement that the signed file itself is opened,"<<std::endl;
+    ToDisplay<<"                        and its C2PA manifest is kept as history. BWF MetaEdit does not check that the"<<std::endl;
+    ToDisplay<<"                        file is made from this one. Requires the declaration of what was done with"<<std::endl;
+    ToDisplay<<"                        --C2PA-Sign-Action= (e.g. c2pa.transcoded)"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Action=     Action to declare in the history, done outside of BWF MetaEdit: c2pa.edited,"<<std::endl;
     ToDisplay<<"                        c2pa.enhanced, c2pa.mastered, c2pa.transcoded, c2pa.published... or a specific"<<std::endl;
     ToDisplay<<"                        name starting with an Internet domain name (e.g. org.example.action)"<<std::endl;

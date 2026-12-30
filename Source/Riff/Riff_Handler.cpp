@@ -1072,7 +1072,15 @@ bool Riff_Handler::Save()
             }
         }
 
-        if (!Signing.Prepare(this, Chunks->Global, Operations))
+        Riff_Handler Parent;
+        if (!C2PA_SignParent.empty() && (!Parent.Open(C2PA_SignParent) || !Parent.IsValid_Get()))
+        {
+            Errors<<Chunks->Global->File_Name.To_UTF8()<<": C2PA signing, "<<C2PA_SignParent<<" is not a readable WAV file"<<endl;
+            PerFile_Error<<"C2PA signing, "<<C2PA_SignParent<<" is not a readable WAV file"<<endl;
+            return false;
+        }
+
+        if (!Signing.Prepare(this, Chunks->Global, C2PA_SignParent.empty()?NULL:Parent.Chunks->Global, Operations))
             return false;
 
         //The signed file is directly created from the original file, which is not modified in case of issue
@@ -1358,6 +1366,7 @@ bool Riff_Handler::Save_End(const string &C2PA_Warning)
     //One-shot: the manifest is consumed by this Save(), whatever the outcome
     C2PA_SignManifestJson.clear();
     C2PA_SignSidecar=false;
+    C2PA_SignParent.clear();
     #endif // defined(ENABLE_C2PA)
 
     //Loading the new file (we are verifying the integraty of the generated file)
@@ -1399,6 +1408,7 @@ bool Riff_Handler::BackToLastSave()
     #if defined(ENABLE_C2PA)
     C2PA_SignManifestJson.clear();
     C2PA_SignSidecar=false;
+    C2PA_SignParent.clear();
     #endif // defined(ENABLE_C2PA)
 
     return true;
@@ -1506,6 +1516,8 @@ string Riff_Handler::Get_Internal(const string &Field)
         return C2PA_SignManifestJson;
     if (Field=="C2PASignSidecar") //"Required" if the signed manifest can not be written in the file
         return Chunks->Global->ds64 || Chunks->Global->Read_Only?"Required":(C2PA_SignSidecar?"Yes":"");
+    if (Field=="C2PASignParent")
+        return C2PA_SignParent;
 
     //Special case - Name of the external C2PA manifest
     if (Field=="C2PAFile")
@@ -1563,6 +1575,11 @@ bool Riff_Handler::Set_Internal(const string &Field_, const string &Value_, rule
     if (Field=="c2pasignsidecar")
     {
         C2PA_SignSidecar=!Value_.empty();
+        return true;
+    }
+    if (Field=="c2pasignparent")
+    {
+        C2PA_SignParent=Value_;
         return true;
     }
     #endif // defined(ENABLE_C2PA)

@@ -144,6 +144,7 @@ CL_OPTION(C2PA_TrustList);
 CL_OPTION(C2PA_TSATrustList);
 CL_OPTION(C2PA_Sign_Metadata);
 CL_OPTION(C2PA_Sign_Sidecar);
+CL_OPTION(C2PA_Sign_Parent);
 CL_OPTION(C2PA_Sign_Action);
 CL_OPTION(C2PA_Sign_SourceType);
 CL_OPTION(C2PA_Sign_Description);

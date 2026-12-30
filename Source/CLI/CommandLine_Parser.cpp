@@ -210,6 +210,7 @@ int Parse(Core &C, string &Argument)
     OPTION("--c2pa-tsa-trust-list=",                        C2PA_TSATrustList)
     OPTION("--c2pa-sign-metadata",                          C2PA_Sign_Metadata)
     OPTION("--c2pa-sign-sidecar",                           C2PA_Sign_Sidecar)
+    OPTION("--c2pa-sign-parent=",                           C2PA_Sign_Parent)
     OPTION("--c2pa-sign-action=",                           C2PA_Sign_Action)
     OPTION("--c2pa-sign-source-type=",                      C2PA_Sign_SourceType)
     OPTION("--c2pa-sign-description=",                      C2PA_Sign_Description)
@@ -1323,6 +1324,18 @@ CL_OPTION(C2PA_Sign_Sidecar)
         return 1;
 
     C.C2PA_SignSidecar=true;
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign_Parent)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --c2pa-sign-parent=(FileName)
+    C.C2PA_SignParent.assign(Argument, 19, std::string::npos);
 
     return -2; //Continue
 }

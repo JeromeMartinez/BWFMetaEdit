@@ -152,6 +152,7 @@ public:
     bool            VerifyC2PA_Force;
     string          C2PA_SignManifestJson;
     bool            C2PA_SignSidecar; //The signed manifest is written in another file, and the file itself is written only if it is modified
+    string          C2PA_SignParent; //Name of the file declared by the user as the one from which the signed file is made
     string          C2PA_SignCertificate;
     string          C2PA_SignPrivateKey;
     string          C2PA_SignCommand; //Command line used instead of the private key, it gets the data to sign and provides the signature

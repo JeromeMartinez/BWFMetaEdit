@@ -77,10 +77,10 @@ private:
         Storage_None,           //Can not be signed
     };
     static storage Storage_Get         (Core* C, const std::string &FileName);
-    static void    Stage               (Core* C, const std::string &FileName, const std::string &SignManifest, bool IsExternal);
+    static void    Stage               (Core* C, const std::string &FileName, const std::string &SignManifest, bool IsExternal, const std::string &SignParent=std::string());
 
     //Helpers
-    static bool Create_Form            (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, bool HasTimeStamp, storage &Storage, std::string &SignManifest_New, std::string &SignManifest_KeepHistory);
+    static bool Create_Form            (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, bool HasTimeStamp, storage &Storage, std::string &SignManifest_New, std::string &SignManifest_KeepHistory, std::string* SignParent=NULL);
     QWidget* Build_Summary             ();
     QTableWidget* Build_History        ();
     QLabel*  Build_StatusBanner        ();
