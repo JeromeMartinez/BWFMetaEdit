@@ -456,13 +456,92 @@ static string C2PA_Now()
 
 //---------------------------------------------------------------------------
 //Action done by BWF MetaEdit
-static string C2PA_Action(const string& Name, const string& Parameters=string())
+static string C2PA_Action(const string& Name, const string& When, const string& Parameters)
 {
-    string When=C2PA_Now();
     return "{\"action\":\""+Name+"\",\"softwareAgent\":{"+C2PA_SoftwareAgent()+'}'
           +(When.empty()?string():",\"when\":\""+When+'"')
           +(Parameters.empty()?string():",\"parameters\":{"+Parameters+'}')
           +'}';
+}
+
+//---------------------------------------------------------------------------
+//Parameters of actions which are specific to BWF MetaEdit
+static string C2PA_Parameter(const char* Name, const string& Json)
+{
+    return string("\"net.mediaarea.bwfmetaedit.")+Name+"\":"+Json;
+}
+
+//---------------------------------------------------------------------------
+static string C2PA_Parameter(const char* Name, const vector<string>& List)
+{
+    string Json;
+    for (size_t Pos=0; Pos<List.size(); Pos++)
+        Json+=(Json.empty()?"\"":",\"")+Json_EscapeString(List[Pos])+'"';
+    return C2PA_Parameter(Name, '['+Json+']');
+}
+
+//---------------------------------------------------------------------------
+//Checks the action declared by the user, a standard action relevant for audio or a specific one, starting with an
+//Internet domain name (e.g. org.example.action). Returns the issue, or an empty string if there is no issue
+static string C2PA_Action_Check(const string& Name, const string& SourceType)
+{
+    static const struct
+    {
+        const char* Name;
+        bool        NeedsSourceType; //Creation, or modification which may be heard
+    }
+    Actions[]=
+    {
+        {"c2pa.changedSpeed",           true},
+        {"c2pa.converted",              false},
+        {"c2pa.created",                true},
+        {"c2pa.deleted",                true},
+        {"c2pa.dubbed",                 true},
+        {"c2pa.edited",                 true},
+        {"c2pa.edited.metadata",        false},
+        {"c2pa.enhanced",               false},
+        {"c2pa.filtered",               true},
+        {"c2pa.mastered",               true},
+        {"c2pa.published",              false},
+        {"c2pa.remixed",                true},
+        {"c2pa.repackaged",             false},
+        {"c2pa.transcoded",             false},
+        {"c2pa.trimmed",                true},
+        {"c2pa.watermarked.unbound",    false},
+    };
+    for (size_t Pos=0; Pos<sizeof(Actions)/sizeof(*Actions); Pos++)
+        if (Name==Actions[Pos].Name)
+            return (Actions[Pos].NeedsSourceType && SourceType.empty())?"the action "+Name+" needs a digital source type (see --C2PA-Sign-Source-Type=)":string();
+
+    bool IsValid=Name.compare(0, 5, "c2pa.") && Name.find('.')!=string::npos;
+    bool IsStart=true; //Start of a component
+    for (size_t Pos=0; Pos<Name.size(); Pos++)
+    {
+        char C=Name[Pos];
+        bool IsAlphaNumeric=(C>='0' && C<='9') || (C>='A' && C<='Z') || (C>='a' && C<='z');
+        if (!IsAlphaNumeric && (IsStart || (C!='.' && C!='-' && C!='_')))
+            IsValid=false;
+        IsStart=C=='.';
+    }
+    return (IsValid && !IsStart)?string():"the action "+Name+" can not be declared alone, expected a standard action relevant for audio (e.g. c2pa.edited) or a name starting with an Internet domain name (e.g. org.example.action)";
+}
+
+//---------------------------------------------------------------------------
+//URL of a digital source type, from its URL or its IPTC code if relevant for audio. Empty if unknown
+static string C2PA_SourceType(const string& Value)
+{
+    static const char* const Codes[]=
+    {
+        "algorithmicMedia", "algorithmicallyEnhanced", "composite", "compositeCapture", "compositeSynthetic",
+        "compositeWithTrainedAlgorithmicMedia", "computationalCapture", "dataDrivenMedia", "digitalCapture",
+        "digitalCreation", "humanEdits", "trainedAlgorithmicMedia", "virtualRecording",
+    };
+    if (!Value.compare(0, 7, "http://") || !Value.compare(0, 8, "https://"))
+        return Value;
+    for (size_t Pos=0; Pos<sizeof(Codes)/sizeof(*Codes); Pos++)
+        if (Value==Codes[Pos])
+            return "http://cv.iptc.org/newscodes/digitalsourcetype/"+Value;
+    return string();
 }
 
 //---------------------------------------------------------------------------
@@ -781,6 +860,19 @@ static string Json_Write(json_value_s* Value, const json_fields& Fields)
 }
 
 //---------------------------------------------------------------------------
+struct json_document
+{
+    json_value_s* Root; //NULL if this is not a valid JSON content
+
+    json_document(const string& Source) : Root(json_parse(Source.data(), Source.size())) {}
+    ~json_document() {free(Root);}
+
+private:
+    json_document(const json_document&);
+    json_document& operator=(const json_document&);
+};
+
+//---------------------------------------------------------------------------
 //Identifier of the file before its modification, in the list of ingredients
 static const char* const C2PA_Ingredient_Parent="\"net.mediaarea.source\"";
 
@@ -797,38 +889,56 @@ struct C2PA_Definition
 
     C2PA_Definition() : HasOrigin(false), HasIngredients(false) {}
 
+    //Returns the issue, or an empty string if there is no issue
     //IsRiff: else the file can not be read by the C2PA library, and it is converted to RIFF
-    bool Parse(const string& Source, const string& FileName, bool IsRiff, bool IsModified, const vector<pair<string, string> >& Metadata)
+    string Parse(const Riff_Handler* Handler, const string& FileName, bool IsRiff, const c2pa_operations& Operations)
     {
-        json_value_s* Root=json_parse(Source.data(), Source.size());
+        string When=C2PA_Now();
+
+        //Conversion only is not a modification of the metadata
+        bool IsModified=Operations.IsModified && (IsRiff || !Operations.Fields.empty() || !Operations.Chunks_Removed.empty());
+
+        //Content provided by the user
+        json_document User(Handler->C2PA_SignManifestJson);
+        json_value_s* Root=User.Root;
         json_array_s* Assertions=Array_Get(Root, "assertions");
         json_array_s* Ingredients=Array_Get(Root, "ingredients");
         if (!Root || !json_value_as_object(Root) || (!Assertions && Json_Find(Root, "assertions")) || (!Ingredients && Json_Find(Root, "ingredients")))
-        {
-            free(Root);
-            return false;
-        }
-
-        //Content provided by the user
-        json_value_s* Origin=NULL; //Actions assertion with the origin of the content
-        bool HasActions=false;
+            return "the signing manifest is not valid (JSON object expected, with lists of assertions and ingredients)";
+        vector<json_value_s*> Assertions_List;
         if (Assertions)
             for (json_array_element_s* Element=Assertions->start; Element; Element=Element->next)
-            {
-                if (Json_Text(Json_Find(Element->value, "label")).compare(0, 12, "c2pa.actions"))
-                    continue;
+                Assertions_List.push_back(Element->value);
+
+        //Action declared by the user
+        string Declared_Json;
+        string Issue=Declared_Get(Handler, IsModified, When, Declared_Json);
+        if (!Issue.empty())
+            return Issue;
+        json_document Declared(Declared_Json);
+        if (Declared.Root)
+            Assertions_List.push_back(Declared.Root);
+
+        json_value_s* Origin=NULL; //Actions assertion with the origin of the content
+        bool Origin_IsModified=false; //It also describes the modification of the metadata
+        bool HasActions=false;
+        for (size_t Pos=0; Pos<Assertions_List.size(); Pos++)
+        {
+            if (Json_Text(Json_Find(Assertions_List[Pos], "label")).compare(0, 12, "c2pa.actions"))
+                continue;
+            if (Assertions_List[Pos]!=Declared.Root || !Handler->C2PA_SignAction.empty()) //Else this is only a description of what is done
                 HasActions=true;
-                json_array_s* Actions=Array_Get(Json_Find(Element->value, "data"), "actions");
-                if (Actions)
-                    for (json_array_element_s* Action=Actions->start; Action; Action=Action->next)
-                    {
-                        string Name=Json_Text(Json_Find(Action->value, "action"));
-                        if (!Origin && (Name=="c2pa.created" || Name=="c2pa.opened"))
-                            Origin=Element->value;
-                        if (Name=="c2pa.edited.metadata")
-                            IsModified=false; //Already described by the user
-                    }
-            }
+            json_array_s* Actions=Array_Get(Json_Find(Assertions_List[Pos], "data"), "actions");
+            if (Actions)
+                for (json_array_element_s* Action=Actions->start; Action; Action=Action->next)
+                {
+                    string Name=Json_Text(Json_Find(Action->value, "action"));
+                    if (!Origin && (Name=="c2pa.created" || Name=="c2pa.opened"))
+                        Origin=Assertions_List[Pos];
+                    if (Origin==Assertions_List[Pos] && Name=="c2pa.edited.metadata")
+                        Origin_IsModified=true;
+                }
+        }
         HasOrigin=Origin;
         string Ingredients_List;
         if (Ingredients)
@@ -840,30 +950,42 @@ struct C2PA_Definition
                 Ingredients_List+=Json_Write(Element->value)+',';
             }
 
-        //Assertions
-        string Parent=HasOrigin?string():string("\"ingredientIds\":[")+C2PA_Ingredient_Parent+']';
-        string Done; //Actions done by BWF MetaEdit, each one being preceded by a comma
+        //Actions done by BWF MetaEdit, each one being preceded by a comma
+        string Parent=string("\"ingredientIds\":[")+C2PA_Ingredient_Parent+']';
+        string AudioMD5;
+        if (!Operations.AudioMD5.empty())
+        {
+            AudioMD5+=','+C2PA_Parameter("audioDataMD5", '"'+Json_EscapeString(Operations.AudioMD5)+'"');
+            if (Operations.AudioMD5_IsStored)
+                AudioMD5+=','+C2PA_Parameter("audioDataMD5Verified", Operations.AudioMD5_IsVerified?"true":"false");
+        }
+        string Done;
         if (!IsRiff)
-            Done+=','+C2PA_Action("c2pa.repackaged", Parent);
-        if (IsModified)
-            Done+=','+C2PA_Action("c2pa.edited.metadata");
+            Done+=','+C2PA_Action("c2pa.repackaged", When, HasOrigin?string():Parent);
+        if (IsModified && !Origin_IsModified)
+        {
+            string Parameters=C2PA_Parameter("audioDataModified", "false"); //Audio is never modified by BWF MetaEdit
+            if (HasOrigin)
+                Parameters+=AudioMD5;
+            if (!Operations.Fields.empty())
+                Parameters+=','+C2PA_Parameter("modifiedFields", Operations.Fields);
+            if (!Operations.Chunks_Removed.empty())
+                Parameters+=','+C2PA_Parameter("removedChunks", Operations.Chunks_Removed);
+            Done+=','+C2PA_Action("c2pa.edited.metadata", When, Parameters);
+        }
+
+        //Assertions
         string List;
         if (!HasOrigin)
         {
             List+="{\"label\":\"c2pa.actions.v2\",\"created\":true,\"data\":{\"allActionsIncluded\":";
             List+=HasActions?"false":"true"; //We do not know if the list from the user is complete
-            List+=",\"actions\":["+C2PA_Action("c2pa.opened", Parent)+Done+"]}}";
+            List+=",\"actions\":["+C2PA_Action("c2pa.opened", When, Parent+AudioMD5)+Done+"]}}";
         }
-        if (Assertions)
-            for (json_array_element_s* Element=Assertions->start; Element; Element=Element->next)
-            {
-                if (!List.empty())
-                    List+=',';
-                List+=Element->value==Origin?Origin_Get(Origin, Done):Json_Write(Element->value);
-            }
-        string MetadataAssertion=Metadata_Get(Metadata);
-        if (!MetadataAssertion.empty())
-            List+=(List.empty()?"":",")+MetadataAssertion;
+        for (size_t Pos=0; Pos<Assertions_List.size(); Pos++)
+            List+=(List.empty()?"":",")+(Assertions_List[Pos]==Origin?Origin_Get(Origin, Done):Json_Write(Assertions_List[Pos]));
+        if (!Operations.Metadata.empty())
+            List+=(List.empty()?"":",")+Metadata_Get(Operations.Metadata);
 
         //Rewriting the object
         json_fields Fields;
@@ -878,8 +1000,7 @@ struct C2PA_Definition
             Fields.push_back(make_pair(string("format"), string("\"audio/x-wav\"")));
         Json=Json_Write(Root, Fields);
 
-        free(Root);
-        return true;
+        return string();
     }
 
     //File before its modification, as an ingredient
@@ -915,6 +1036,40 @@ private:
         return Json_Write(Assertion, Fields);
     }
 
+    //Action declared by the user. Without action, the description is about the modification of the metadata
+    //Returns the issue, or an empty string if there is no issue
+    static string Declared_Get(const Riff_Handler* Handler, bool IsModified, const string& When, string& Json)
+    {
+        if (Handler->C2PA_SignAction.empty() && Handler->C2PA_SignSourceType.empty() && Handler->C2PA_SignDescription.empty())
+            return string();
+
+        string SourceType=C2PA_SourceType(Handler->C2PA_SignSourceType);
+        if (!Handler->C2PA_SignSourceType.empty() && SourceType.empty())
+            return "the digital source type "+Handler->C2PA_SignSourceType+" is unknown, expected an IPTC code (e.g. digitalCapture, humanEdits, algorithmicallyEnhanced) or a URL";
+        if (!Handler->C2PA_SignAction.empty())
+        {
+            string Issue=C2PA_Action_Check(Handler->C2PA_SignAction, SourceType);
+            if (!Issue.empty())
+                return Issue;
+        }
+        else if (!SourceType.empty())
+            return "there is a digital source type without declared action (see --C2PA-Sign-Action=)";
+        else if (!IsModified)
+            return "there is a description without declared action (see --C2PA-Sign-Action=), and the metadata is not modified";
+
+        Json="{\"label\":\"c2pa.actions.v2\",\"data\":{\"allActionsIncluded\":false,\"actions\":[{\"action\":";
+        if (Handler->C2PA_SignAction.empty())
+            Json+="\"c2pa.edited.metadata\",\"when\":\""+When+'"';
+        else
+            Json+='"'+Json_EscapeString(Handler->C2PA_SignAction)+'"'; //We do not know when it was done
+        if (!SourceType.empty())
+            Json+=",\"digitalSourceType\":\""+Json_EscapeString(SourceType)+'"';
+        if (!Handler->C2PA_SignDescription.empty())
+            Json+=",\"description\":\""+Json_EscapeString(Handler->C2PA_SignDescription)+'"';
+        Json+="}]}}";
+        return string();
+    }
+
     static string GeneratorInfo_Get(json_value_s* Root)
     {
         json_fields SpecVersion(1, make_pair(string("specVersion"), string(C2PA_SpecVersion)));
@@ -933,9 +1088,6 @@ private:
 
     static string Metadata_Get(const vector<pair<string, string> >& Metadata)
     {
-        if (Metadata.empty())
-            return string();
-
         string ToReturn="{\"label\":\"cawg.metadata\",\"data\":{\"@context\":{"
                         "\"bext\":\"http://ns.adobe.com/bwf/bext/1.0/\","
                         "\"dc\":\"http://purl.org/dc/elements/1.1/\","
@@ -1027,7 +1179,7 @@ C2PA_Signing::~C2PA_Signing()
 }
 
 //---------------------------------------------------------------------------
-bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, bool IsModified, const vector<pair<string, string> >& Metadata)
+bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, const c2pa_operations& Operations)
 {
     if (!C2PA_Available())
     {
@@ -1057,10 +1209,11 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, boo
     }
 
     C2PA_Definition Definition;
-    if (!Definition.Parse(Handler->C2PA_SignManifestJson, Global->File_Name.To_UTF8(), IsRiff, IsModified, Metadata))
+    string Issue=Definition.Parse(Handler, Global->File_Name.To_UTF8(), IsRiff, Operations);
+    if (!Issue.empty())
     {
         fclose(Source.F);
-        C2PA_Error(Handler, Global, "C2PA signing, the signing manifest is not valid (JSON object expected, with lists of assertions and ingredients)");
+        C2PA_Error(Handler, Global, "C2PA signing, "+Issue);
         return false;
     }
 

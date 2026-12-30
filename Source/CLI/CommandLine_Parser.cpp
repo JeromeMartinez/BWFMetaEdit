@@ -189,6 +189,9 @@ int Parse(Core &C, string &Argument)
     OPTION("--c2pa-user-anchors=",                          C2PA_UserAnchors)
     OPTION("--c2pa-trust-list=",                            C2PA_TrustList)
     OPTION("--c2pa-sign-metadata",                          C2PA_Sign_Metadata)
+    OPTION("--c2pa-sign-action=",                           C2PA_Sign_Action)
+    OPTION("--c2pa-sign-source-type=",                      C2PA_Sign_SourceType)
+    OPTION("--c2pa-sign-description=",                      C2PA_Sign_Description)
     OPTION("--c2pa-sign",                                   C2PA_Sign)
     #endif // defined(ENABLE_C2PA)
     //Default
@@ -1240,6 +1243,42 @@ CL_OPTION(C2PA_Sign_Metadata)
         return 1;
 
     C.C2PA_SignMetadata=true;
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign_Action)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --c2pa-sign-action=(Value)
+    C.C2PA_SignAction.assign(Argument, 19, std::string::npos);
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign_SourceType)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --c2pa-sign-source-type=(Value)
+    C.C2PA_SignSourceType.assign(Argument, 24, std::string::npos);
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign_Description)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --c2pa-sign-description=(Value)
+    C.C2PA_SignDescription.assign(Argument, 24, std::string::npos);
 
     return -2; //Continue
 }

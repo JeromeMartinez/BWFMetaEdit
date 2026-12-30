@@ -18,6 +18,7 @@
 #include "Riff/Riff_Handler.h"
 
 //---------------------------------------------------------------------------
+#include <string>
 #include <utility>
 #include <vector>
 struct C2paBuilder;
@@ -31,6 +32,21 @@ bool C2PA_Available();
 void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global);
 
 //---------------------------------------------------------------------------
+//What is done on the file at the same time as the signature, for the history in the signed manifest
+struct c2pa_operations
+{
+    bool                                                IsModified;
+    std::vector<std::string>                            Fields;                 //Names of the modified fields
+    std::vector<std::string>                            Chunks_Removed;         //Names of the removed chunks
+    std::string                                         AudioMD5;               //MD5 of the audio data, empty if not computed
+    bool                                                AudioMD5_IsStored;      //There was a stored MD5 before the modification...
+    bool                                                AudioMD5_IsVerified;    //... and it is same as the computed one
+    std::vector<std::pair<std::string, std::string> >   Metadata;               //JSON-LD name (with prefix) and value, added to the signed manifest
+
+    c2pa_operations() : IsModified(false), AudioMD5_IsStored(false), AudioMD5_IsVerified(false) {}
+};
+
+//---------------------------------------------------------------------------
 //Signing is in 2 steps:
 //- Prepare(), before the file is modified: checks everything which can be checked, and reads the existing manifest
 //  while it still matches the content of the file
@@ -41,8 +57,7 @@ public:
     C2PA_Signing();
     ~C2PA_Signing();
 
-    //Metadata: JSON-LD name (with prefix) and value, added to the signed manifest if not empty
-    bool Prepare(Riff_Handler* Handler, Riff_Base::global* Global, bool IsModified, const std::vector<std::pair<std::string, std::string> >& Metadata);
+    bool Prepare(Riff_Handler* Handler, Riff_Base::global* Global, const c2pa_operations& Operations);
     bool Sign(Riff_Handler* Handler, Riff_Base::global* Global);
 
 private:

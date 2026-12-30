@@ -196,6 +196,9 @@ public:
     string                              C2PA_UserAnchors;
     string                              C2PA_TrustList;
     bool                                C2PA_SignMetadata;
+    string                              C2PA_SignAction;
+    string                              C2PA_SignSourceType;
+    string                              C2PA_SignDescription;
     #endif // defined(ENABLE_C2PA)
     bool                                RevertToRiff;
 

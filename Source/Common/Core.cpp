@@ -2592,6 +2592,9 @@ void Core::Options_Update(handlers::iterator &Handler)
         Handler->second.Riff->C2PA_UserAnchors=C2PA_UserAnchors;
         Handler->second.Riff->C2PA_TrustList=C2PA_TrustList;
         Handler->second.Riff->C2PA_SignMetadata=C2PA_SignMetadata;
+        Handler->second.Riff->C2PA_SignAction=C2PA_SignAction;
+        Handler->second.Riff->C2PA_SignSourceType=C2PA_SignSourceType;
+        Handler->second.Riff->C2PA_SignDescription=C2PA_SignDescription;
         if (!C2PA_SignManifestJson.empty())
             Handler->second.Riff->C2PA_SignManifestJson=C2PA_SignManifestJson;
         #endif //defined(ENABLE_C2PA)

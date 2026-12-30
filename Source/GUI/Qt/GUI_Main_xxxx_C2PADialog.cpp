@@ -325,6 +325,25 @@ int GUI_Main_xxxx_C2PADialog::Create_ForAllFiles (Core* C, QWidget* parent)
 }
 
 //---------------------------------------------------------------------------
+//Assertion with one action declared by the user
+static QJsonObject Create_Action (const QString &Name, const QString &SourceType, const QString &Description)
+{
+    QJsonObject Action;
+    Action["action"]=Name;
+    if (!SourceType.isEmpty())
+        Action["digitalSourceType"]="http://cv.iptc.org/newscodes/digitalsourcetype/"+SourceType;
+    if (!Description.trimmed().isEmpty())
+        Action["description"]=Description.trimmed();
+    QJsonObject Data;
+    Data["actions"]=QJsonArray()<<Action;
+    Data["allActionsIncluded"]=false;
+    QJsonObject Assertion;
+    Assertion["label"]="c2pa.actions.v2";
+    Assertion["data"]=Data;
+    return Assertion;
+}
+
+//---------------------------------------------------------------------------
 bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, string &SignManifest_New, string &SignManifest_KeepHistory)
 {
     //Digital source types (IPTC NewsCodes) relevant for audio
@@ -344,6 +363,26 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
         {"trainedAlgorithmicMedia",              QT_TR_NOOP("Created with generative AI")},
     };
 
+    //Actions which may be declared by the user, with their digital source type if the sound is modified
+    static const struct
+    {
+        const char* Name;
+        const char* SourceType;
+        const char* Text;
+    }
+    Actions[]=
+    {
+        {"c2pa.edited.metadata", "",                                     QT_TR_NOOP("Metadata edited")},
+        {"c2pa.edited",          "humanEdits",                           QT_TR_NOOP("Edited by a human, without generative AI")},
+        {"c2pa.trimmed",         "humanEdits",                           QT_TR_NOOP("Trimmed at the start or at the end")},
+        {"c2pa.mastered",        "humanEdits",                           QT_TR_NOOP("Mastered by a human")},
+        {"c2pa.enhanced",        "algorithmicallyEnhanced",              QT_TR_NOOP("Enhanced by an algorithm, without generative AI (e.g. noise reduction)")},
+        {"c2pa.edited",          "compositeWithTrainedAlgorithmicMedia", QT_TR_NOOP("Edited with generative AI")},
+        {"c2pa.transcoded",      "",                                     QT_TR_NOOP("Transcoded (e.g. sampling rate changed)")},
+        {"c2pa.repackaged",      "",                                     QT_TR_NOOP("File format changed, same sound")},
+        {"c2pa.published",       "",                                     QT_TR_NOOP("Published")},
+    };
+
     QDialog Form(parent);
     Form.setWindowFlags(Form.windowFlags()&(~Qt::WindowContextHelpButtonHint));
     Form.setWindowTitle(DefaultTitle?tr("Create C2PA signing manifest"):tr("Sign all open files"));
@@ -358,6 +397,12 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
     SourceType->addItem(QString(), QString());
     for (size_t Pos=0; Pos<sizeof(SourceTypes)/sizeof(*SourceTypes); Pos++)
         SourceType->addItem(tr(SourceTypes[Pos].Text), QString::fromLatin1(SourceTypes[Pos].Code));
+
+    QComboBox* Action=new QComboBox();
+    Action->addItem(tr("None"));
+    for (size_t Pos=0; Pos<sizeof(Actions)/sizeof(*Actions); Pos++)
+        Action->addItem(tr(Actions[Pos].Text));
+    Action->setToolTip(tr("Action done outside of %1, stored in the history as declared by you and not as verified by the signer").arg("BWF MetaEdit"));
 
     QCheckBox* KeepHistory=NULL;
     if (Count_Signed)
@@ -381,11 +426,12 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
         bool IsUsed=Count_Signed<Count || IsRequired;
         SourceType->setItemText(0, IsRequired?tr("Select..."):IsUsed?tr("Existing file, not stated"):tr("As stated in the existing manifest"));
         SourceType->setEnabled(IsUsed);
-        Description->setEnabled(IsUsed && SourceType->currentIndex()>0);
+        Description->setEnabled((IsUsed && SourceType->currentIndex()>0) || Action->currentIndex()>0);
         Warning->setVisible(IsRequired);
         Ok->setEnabled(!IsRequired || SourceType->currentIndex()>0);
     };
     connect(SourceType, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), &Form, [Update](int) {Update();});
+    connect(Action, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), &Form, [Update](int) {Update();});
     if (KeepHistory)
         connect(KeepHistory, &QCheckBox::toggled, &Form, [Update](bool) {Update();});
     connect(Buttons, SIGNAL(accepted()), &Form, SLOT(accept()));
@@ -395,12 +441,13 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
     if (Title)
         Fields->addRow(tr("Title:"), Title);
     Fields->addRow(tr("Origin of the content:"), SourceType);
+    Fields->addRow(tr("Declared action:"), Action);
     Fields->addRow(tr("Description:"), Description);
 
     QVBoxLayout* L=new QVBoxLayout(&Form);
     if (!DefaultTitle)
     {
-        QLabel* Info=new QLabel(tr("%1 file(s) will be signed at the next save. The origin and the description are the same for all files without history.").arg(Count));
+        QLabel* Info=new QLabel(tr("%1 file(s) will be signed at the next save. The declared action and the description are the same for all files, and the origin is the same for all files without history.").arg(Count));
         Info->setWordWrap(true);
         L->addWidget(Info);
     }
@@ -417,22 +464,21 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
     QJsonObject SignManifest;
     if (Title && !Title->text().trimmed().isEmpty())
         SignManifest["title"]=Title->text().trimmed();
+    QJsonArray Assertions;
+    if (Action->currentIndex()>0)
+    {
+        size_t Pos=Action->currentIndex()-1;
+        Assertions<<Create_Action(Actions[Pos].Name, Actions[Pos].SourceType, Description->text());
+        SignManifest["assertions"]=Assertions;
+    }
     if (KeepHistory && KeepHistory->isChecked())
         SignManifest_KeepHistory=QJsonDocument(SignManifest).toJson(QJsonDocument::Compact).toStdString();
 
     if (SourceType->currentIndex()>0)
     {
-        QJsonObject Action;
-        Action["action"]="c2pa.created";
-        Action["digitalSourceType"]="http://cv.iptc.org/newscodes/digitalsourcetype/"+SourceType->currentData().toString();
-        if (!Description->text().trimmed().isEmpty())
-            Action["description"]=Description->text().trimmed();
-        QJsonObject Data;
-        Data["actions"]=QJsonArray()<<Action;
-        QJsonObject Assertion;
-        Assertion["label"]="c2pa.actions";
-        Assertion["data"]=Data;
-        SignManifest["assertions"]=QJsonArray()<<Assertion;
+        //If there is also a declared action, the description is about this action
+        Assertions.prepend(Create_Action("c2pa.created", SourceType->currentData().toString(), Assertions.isEmpty()?Description->text():QString()));
+        SignManifest["assertions"]=Assertions;
     }
     SignManifest_New=QJsonDocument(SignManifest).toJson(QJsonDocument::Compact).toStdString();
 

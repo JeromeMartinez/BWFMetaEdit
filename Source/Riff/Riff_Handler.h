@@ -154,6 +154,9 @@ public:
     string          C2PA_UserAnchors;
     string          C2PA_TrustList; //Replaces the built-in trust list if not empty
     bool            C2PA_SignMetadata; //Add bext and INFO fields to the signed manifest
+    string          C2PA_SignAction; //Action declared by the user
+    string          C2PA_SignSourceType; //Digital source type of the declared action
+    string          C2PA_SignDescription; //Description of the declared action
     #endif // defined(ENABLE_C2PA)
     unsigned short  Bext_DefaultVersion;
     unsigned short  Bext_MaxVersion;
@@ -218,6 +221,9 @@ private:
     Riff*           Chunks;
     bool            File_IsValid;
     bool            File_IsCanceled;
+    #if defined(ENABLE_C2PA)
+    vector<string>  Chunks_Removed; //Names of the chunks removed on user request
+    #endif // defined(ENABLE_C2PA)
     CriticalSection CS;
 };
 

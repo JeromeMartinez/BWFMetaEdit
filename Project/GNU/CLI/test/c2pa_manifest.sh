@@ -19,7 +19,7 @@ for option in "" --IART="other" ; do
     expect_manifest "default${option}" "${testfile}" <<'EOF'
 assert len(m) == 1, len(m)
 assert claim(0)["dc:title"] == "default", claim(0)["dc:title"]
-assert "digitalSourceType" not in json.dumps(m), m
+assert "digitalSourceType" not in json.dumps(m) and "description" not in json.dumps(m), m
 assert actions(0) in (["c2pa.opened"], ["c2pa.opened", "c2pa.edited.metadata"]), actions(0)
 assert assertions(0)["c2pa.actions.v2"]["allActionsIncluded"] is True
 assert created(0) == ["c2pa.actions.v2", "c2pa.hash.data", "c2pa.ingredient.v3"] and not gathered(0), (created(0), gathered(0))
@@ -38,6 +38,81 @@ assert actions(0) == ["c2pa.opened", "c2pa.repackaged", "c2pa.edited.metadata"],
 for a in assertions(0)["c2pa.actions.v2"]["actions"][:2]:
     assert [x["url"].split("/")[-1] for x in a["parameters"]["ingredients"]] == ["c2pa.ingredient.v3"], a
 EOF
+
+# history: names of the modified fields (not their content) and of the removed chunks, MD5 of the audio data if computed
+generate extra "${original}" "${test}/fields.wav"
+expect_success "fields" ${sign_default} --IART="artist" --Description="description" --Timereference="1" --remove-chunks=tEsT "${test}/fields.wav"
+expect_trusted "fields" "${test}/fields.wav"
+expect_manifest "fields" "${test}/fields.wav" <<'EOF'
+assert actions(0) == ["c2pa.opened", "c2pa.edited.metadata"], actions(0)
+assert parameters(0, 0) == {}, parameters(0, 0)
+assert parameters(0, 1) == {"modifiedFields": ["Description", "TimeReference", "IART"], "removedChunks": ["tEsT"], "audioDataModified": False}, parameters(0, 1)
+EOF
+cp "${original}" "${test}/encoding.wav"
+expect_success "encoding" ${sign_default} --write-encoding "${test}/encoding.wav"
+expect_manifest "encoding" "${test}/encoding.wav" <<'EOF'
+assert parameters(0, 1) == {"modifiedFields": ["Encoding"], "audioDataModified": False}, parameters(0, 1)
+EOF
+expect_success "encoding/again" ${sign_default} --write-encoding "${test}/encoding.wav"
+expect_manifest "encoding/again" "${test}/encoding.wav" <<'EOF'
+assert actions(0) == ["c2pa.opened"], actions(0)
+EOF
+md5="$(python3 -c 'import hashlib; print(hashlib.md5(bytes((i * 7) & 0xFF for i in range(96000))).hexdigest().upper())')"
+cp "${original}" "${test}/md5.wav"
+expect_success "md5/embed" ${sign_default} --MD5-Embed "${test}/md5.wav"
+expect_manifest "md5/embed" "${test}/md5.wav" <<EOF
+assert parameters(0, 0) == {"audioDataMD5": "${md5}"}, parameters(0, 0)
+assert parameters(0, 1) == {"modifiedFields": ["MD5Stored"], "audioDataModified": False}, parameters(0, 1)
+EOF
+expect_success "md5/verify" ${sign_default} --MD5-Verify "${test}/md5.wav"
+expect_trusted "md5" "${test}/md5.wav"
+expect_manifest "md5/verify" "${test}/md5.wav" <<EOF
+assert actions(0) == ["c2pa.opened"], actions(0)
+assert parameters(0, 0) == {"audioDataMD5": "${md5}", "audioDataMD5Verified": True}, parameters(0, 0)
+EOF
+generate tamper "${test}/md5.wav" "${test}/md5_tampered.wav"
+run_bwfmetaedit --continue-errors ${sign_default} --MD5-Verify "${test}/md5_tampered.wav"
+expect_manifest "md5/tampered" "${test}/md5_tampered.wav" <<EOF
+assert parameters(0, 0)["audioDataMD5"] != "${md5}" and parameters(0, 0)["audioDataMD5Verified"] is False, parameters(0, 0)
+EOF
+
+# declaration by the user, not attributed to the signer except for the origin
+cp "${original}" "${test}/described.wav"
+expect_success "described" ${sign_default} --IART="artist" --C2PA-Sign-Description='Reason_é_"x"' "${test}/described.wav"
+expect_trusted "described" "${test}/described.wav"
+expect_manifest "described" "${test}/described.wav" <<'EOF'
+assert actions(0) == ["c2pa.opened", "c2pa.edited.metadata"], actions(0)
+assert assertions(0)["c2pa.actions.v2"]["allActionsIncluded"] is True
+declared = assertions(0)["c2pa.actions.v2__1"]["actions"]
+assert declared == [{"action": "c2pa.edited.metadata", "description": 'Reason_é_"x"', "when": assertions(0)["c2pa.actions.v2"]["actions"][1]["when"]}], declared
+assert gathered(0) == ["c2pa.actions.v2__1"], gathered(0)
+EOF
+cp "${original}" "${test}/declared.wav"
+expect_success "declared/1" ${sign_default} --C2PA-Sign-Action=c2pa.edited --C2PA-Sign-Source-Type=humanEdits "${test}/declared.wav"
+expect_success "declared/2" ${sign_default} --C2PA-Sign-Action=org.example.fixity-check_2 --C2PA-Sign-Description=text "${test}/declared.wav"
+expect_trusted "declared" "${test}/declared.wav"
+expect_manifest "declared" "${test}/declared.wav" <<'EOF'
+declared = [assertions(i)["c2pa.actions.v2__1"]["actions"] for i in range(2)]
+assert declared == [
+    [{"action": "org.example.fixity-check_2", "description": "text"}],
+    [{"action": "c2pa.edited", "digitalSourceType": "http://cv.iptc.org/newscodes/digitalsourcetype/humanEdits"}]], declared
+for i in range(2):
+    assert actions(i) == ["c2pa.opened"] and gathered(i) == ["c2pa.actions.v2__1"], (actions(i), gathered(i))
+    assert assertions(i)["c2pa.actions.v2"]["allActionsIncluded"] is False
+EOF
+cp "${original}" "${test}/created.wav"
+expect_success "created" ${sign_default} --IART="artist" --C2PA-Sign-Action=c2pa.created --C2PA-Sign-Source-Type=digitalCapture "${test}/created.wav"
+expect_trusted "created" "${test}/created.wav"
+expect_manifest "created" "${test}/created.wav" <<'EOF'
+assert actions(0) == ["c2pa.created", "c2pa.edited.metadata"], actions(0)
+assert created(0) == ["c2pa.actions.v2", "c2pa.hash.data"] and not gathered(0), (created(0), gathered(0))
+EOF
+cp "${original}" "${test}/invalid.wav"
+for options in Description=text Source-Type=humanEdits Action=c2pa.edited Action=c2pa.created Action=c2pa.opened Action=c2pa.other Action=other Action=org.example. "Action=c2pa.edited --C2PA-Sign-Source-Type=other" ; do
+    expect_failure "declaration/${options}" ${sign_default} --C2PA-Sign-${options} "${test}/invalid.wav"
+    expect_stderr "declaration/${options}" "C2PA signing, "
+    expect_same "declaration/${options}" "${original}" "${test}/invalid.wav"
+done
 
 # fields not provided have a default value, no metadata if not requested
 cat > "${test}/minimal.json" <<'EOF'
@@ -110,7 +185,7 @@ for i in range(3):
             assert x["softwareAgent"]["name"] == "BWFMetaEdit" and x["when"].endswith("Z"), x
 EOF
 
-# the edition already declared by the user is not declared twice, and what is declared by the user is not attributed to the signer
+# what is declared by the user is not attributed to the signer
 echo '{"assertions":[{"label":"c2pa.actions","data":{"actions":[{"action":"c2pa.edited.metadata","description":"by the user"}]}}]}' > "${test}/edited.json"
 testfile="${test}/edited.wav"
 cp "${original}" "${testfile}"
@@ -118,7 +193,7 @@ expect_success "edited/1" ${sign} "${testfile}"
 expect_success "edited/2" ${sign} --C2PA-Sign-Manifest="${test}/edited.json" --IART="other" "${testfile}"
 expect_trusted "edited" "${testfile}"
 expect_manifest "edited" "${testfile}" <<'EOF'
-assert actions(0) == ["c2pa.opened"], actions(0)
+assert actions(0) == ["c2pa.opened", "c2pa.edited.metadata"], actions(0)
 assert actions(0, "c2pa.actions.v2__1") == ["c2pa.edited.metadata"], assertions(0)
 assert assertions(0)["c2pa.actions.v2__1"]["actions"][0]["description"] == "by the user"
 assert assertions(0)["c2pa.actions.v2"]["allActionsIncluded"] is False

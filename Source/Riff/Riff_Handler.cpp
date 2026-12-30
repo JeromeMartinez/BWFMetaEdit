@@ -539,6 +539,9 @@ bool Riff_Handler::Open_Internal(const string &FileName)
     //Global info
     delete Chunks; Chunks=new Riff();
     Chunks->Global->File_Name=Ztring().From_UTF8(FileName);
+    #if defined(ENABLE_C2PA)
+    Chunks_Removed.clear();
+    #endif // defined(ENABLE_C2PA)
 
     if (!MD5Generated.empty())
     {
@@ -994,12 +997,33 @@ bool Riff_Handler::Save()
     C2PA_Signing Signing;
     if (!C2PA_SignManifestJson.empty() && !(Chunks->Global->C2PA && C2PA_Reject))
     {
+        c2pa_operations Operations;
         string Staged;
         Staged.swap(C2PA_SignManifestJson); //A staged manifest is not a modification of the metadata
-        bool IsModified=IsModified_Get_Internal();
+        Operations.IsModified=IsModified_Get_Internal();
         Staged.swap(C2PA_SignManifestJson);
 
-        vector<pair<string, string> > Metadata;
+        for (size_t Fields_Pos=0; Fields_Pos<Fields_Max; Fields_Pos++)
+            for (size_t Pos=0; Pos<xxxx_Strings_Size[Fields_Pos]; Pos++)
+            {
+                string Field=xxxx_Strings[Fields_Pos][Pos];
+                if (Field!="TimeReference (translated)" && IsModified_Internal(Field)) //Same as TimeReference
+                    Operations.Fields.push_back(Field);
+            }
+        if (IsModified_Internal("Encoding") || CodePage_IsModified)
+        {
+            Operations.Fields.push_back("Encoding");
+            Operations.IsModified=true;
+        }
+        Operations.Chunks_Removed=Chunks_Removed;
+
+        if (Chunks->Global->MD5Generated && Chunks->Global->data)
+        {
+            Operations.AudioMD5=Chunks->Global->MD5Generated->Strings["md5generated"];
+            Operations.AudioMD5_IsStored=!IsOriginal_Internal("MD5Stored", string());
+            Operations.AudioMD5_IsVerified=IsOriginal_Internal("MD5Stored", Operations.AudioMD5);
+        }
+
         if (C2PA_SignMetadata)
         {
             static const char* const Fields[][2]=
@@ -1026,11 +1050,11 @@ bool Riff_Handler::Save()
             {
                 string Value=Get_Internal(Fields[Pos][0]);
                 if (!Value.empty())
-                    Metadata.push_back(make_pair(string(Fields[Pos][1]), Value));
+                    Operations.Metadata.push_back(make_pair(string(Fields[Pos][1]), Value));
             }
         }
 
-        if (!Signing.Prepare(this, Chunks->Global, IsModified, Metadata))
+        if (!Signing.Prepare(this, Chunks->Global, Operations))
             return false;
     }
     #endif // defined(ENABLE_C2PA)
@@ -1906,6 +1930,14 @@ bool Riff_Handler::Remove_Chunk_Helper(Riff_Base* Parent, const string& Path, ve
             if (Separator==string::npos)
             {
                 Parent->Subs[Pos]->Chunk.Content.IsRemovable=true;
+
+                #if defined(ENABLE_C2PA)
+                string Name=Ztring().From_CC4(ParentsCC4[1]).To_UTF8(); //The first one is always WAVE
+                if (ParentsCC4.size()>2)
+                    Name+='/'+Ztring().From_CC4(CC4).To_UTF8();
+                if (find(Chunks_Removed.begin(), Chunks_Removed.end(), Name)==Chunks_Removed.end())
+                    Chunks_Removed.push_back(Name);
+                #endif // defined(ENABLE_C2PA)
             }
             else
             {

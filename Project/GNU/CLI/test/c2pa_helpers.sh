@@ -154,6 +154,9 @@ import json, sys
 m = json.load(open(sys.argv[1], encoding='utf-8'))["manifests"]
 def assertions(i): return m[i]["assertions"]
 def actions(i, label="c2pa.actions.v2"): return [a["action"] for a in assertions(i)[label]["actions"]]
+def parameters(i, j): # specific to BWF MetaEdit
+    p = assertions(i)["c2pa.actions.v2"]["actions"][j].get("parameters", {})
+    return {k.split(".")[-1]: v for k, v in p.items() if k.startswith("net.mediaarea.bwfmetaedit.")}
 def claim(i): return m[i]["claim.v2"]
 def created(i): return sorted(a["url"].split("/")[-1] for a in claim(i)["created_assertions"])
 def gathered(i): return sorted(a["url"].split("/")[-1] for a in claim(i).get("gathered_assertions", []))
