@@ -8,7 +8,36 @@ test="c2pa_manifest"
 
 original="${test}/original.wav"
 generate make - "${original}"
-echo '{}' > "${test}/empty.json"
+sign_default="--C2PA-Sign --C2PA-Sign-Certificate=${test}/signer.pem --C2PA-Sign-Key=${test}/signer.key --C2PA-Sign-Algorithm=es256"
+
+# without definition: an existing file is opened, no statement about the origin of its content
+for option in "" --IART="other" ; do
+    testfile="${test}/default.wav"
+    cp "${original}" "${testfile}"
+    expect_success "default${option}" ${sign_default} ${option} "${testfile}"
+    expect_trusted "default${option}" "${testfile}"
+    expect_manifest "default${option}" "${testfile}" <<'EOF'
+assert len(m) == 1, len(m)
+assert claim(0)["dc:title"] == "default", claim(0)["dc:title"]
+assert "digitalSourceType" not in json.dumps(m), m
+assert actions(0) in (["c2pa.opened"], ["c2pa.opened", "c2pa.edited.metadata"]), actions(0)
+assert assertions(0)["c2pa.actions.v2"]["allActionsIncluded"] is True
+assert created(0) == ["c2pa.actions.v2", "c2pa.hash.data", "c2pa.ingredient.v3"] and not gathered(0), (created(0), gathered(0))
+ingredient = assertions(0)["c2pa.ingredient.v3"]
+assert ingredient["relationship"] == "parentOf" and ingredient["dc:title"] == "default" and "activeManifest" not in ingredient, ingredient
+EOF
+done
+
+# same with a file converted at the same time
+testfile="${test}/converted.wav"
+generate RF64 "${original}" "${testfile}"
+expect_success "converted" --revert-to-riff ${sign_default} --IART="other" "${testfile}"
+expect_trusted "converted" "${testfile}"
+expect_manifest "converted" "${testfile}" <<'EOF'
+assert actions(0) == ["c2pa.opened", "c2pa.repackaged", "c2pa.edited.metadata"], actions(0)
+for a in assertions(0)["c2pa.actions.v2"]["actions"][:2]:
+    assert [x["url"].split("/")[-1] for x in a["parameters"]["ingredients"]] == ["c2pa.ingredient.v3"], a
+EOF
 
 # fields not provided have a default value, no metadata if not requested
 cat > "${test}/minimal.json" <<'EOF'
@@ -58,10 +87,9 @@ EOF
 # history: one more manifest per signature, metadata edition is declared only if there is one
 testfile="${test}/history.wav"
 cp "${original}" "${testfile}"
-edit="${sign} --C2PA-Sign-Manifest=${test}/empty.json"
 expect_success "history/1" ${sign} "${testfile}"
-expect_success "history/2" ${edit} --IART="other" "${testfile}"
-expect_success "history/3" ${edit} "${testfile}"
+expect_success "history/2" ${sign_default} --IART="other" "${testfile}"
+expect_success "history/3" ${sign_default} "${testfile}"
 expect_trusted "history" "${testfile}"
 expect_manifest "history" "${testfile}" <<'EOF'
 assert len(m) == 3, len(m)
@@ -124,7 +152,7 @@ testfile="${test}/tampered.wav"
 cp "${original}" "${test}/tampered1.wav"
 expect_success "tampered/1" ${sign} "${test}/tampered1.wav"
 generate tamper "${test}/tampered1.wav" "${testfile}"
-expect_success "tampered/2" ${edit} "${testfile}"
+expect_success "tampered/2" ${sign_default} "${testfile}"
 expect_trusted "tampered" "${testfile}"
 expect_manifest "tampered" "${testfile}" <<'EOF'
 assert len(m) == 2, len(m)

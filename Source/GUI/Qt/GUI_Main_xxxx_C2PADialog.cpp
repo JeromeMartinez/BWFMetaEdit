@@ -353,10 +353,9 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
     QLineEdit* Description=new QLineEdit();
     Description->setPlaceholderText(tr("Optional"));
 
-    //There is no default source type: this is a signed statement about the content, the user must make it
-    bool OriginRequired=Count_Signed<Count;
+    //By default the origin of the content is not stated: this is a signed statement, the user must make it
     QComboBox* SourceType=new QComboBox();
-    SourceType->addItem(OriginRequired?tr("Select..."):tr("As stated in the existing manifest"), QString());
+    SourceType->addItem(QString(), QString());
     for (size_t Pos=0; Pos<sizeof(SourceTypes)/sizeof(*SourceTypes); Pos++)
         SourceType->addItem(tr(SourceTypes[Pos].Text), QString::fromLatin1(SourceTypes[Pos].Code));
 
@@ -376,14 +375,15 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
 
     auto Update=[=]()
     {
-        //The origin is not used if the history of all files is kept, because it is already in the history
-        bool Keep=KeepHistory && KeepHistory->isChecked();
-        bool IsUsed=OriginRequired || !Keep;
-        SourceType->setItemText(0, IsUsed?tr("Select..."):tr("As stated in the existing manifest"));
+        //The origin is not used if the history of all files is kept, because it is already in the history,
+        //and it is required if the history is not kept, because it replaces the history
+        bool IsRequired=KeepHistory && !KeepHistory->isChecked();
+        bool IsUsed=Count_Signed<Count || IsRequired;
+        SourceType->setItemText(0, IsRequired?tr("Select..."):IsUsed?tr("Existing file, not stated"):tr("As stated in the existing manifest"));
         SourceType->setEnabled(IsUsed);
-        Description->setEnabled(IsUsed);
-        Warning->setVisible(KeepHistory && !Keep);
-        Ok->setEnabled(!IsUsed || SourceType->currentIndex()>0);
+        Description->setEnabled(IsUsed && SourceType->currentIndex()>0);
+        Warning->setVisible(IsRequired);
+        Ok->setEnabled(!IsRequired || SourceType->currentIndex()>0);
     };
     connect(SourceType, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), &Form, [Update](int) {Update();});
     if (KeepHistory)
@@ -433,8 +433,8 @@ bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* Defa
         Assertion["label"]="c2pa.actions";
         Assertion["data"]=Data;
         SignManifest["assertions"]=QJsonArray()<<Assertion;
-        SignManifest_New=QJsonDocument(SignManifest).toJson(QJsonDocument::Compact).toStdString();
     }
+    SignManifest_New=QJsonDocument(SignManifest).toJson(QJsonDocument::Compact).toStdString();
 
     return true;
 }

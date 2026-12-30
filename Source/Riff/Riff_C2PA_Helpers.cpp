@@ -797,17 +797,19 @@ struct C2PA_Definition
 
     C2PA_Definition() : HasOrigin(false), HasIngredients(false) {}
 
-    bool Parse(const string& Source, const string& FileName, bool HasHistory, bool IsModified, const vector<pair<string, string> >& Metadata)
+    //IsRiff: else the file can not be read by the C2PA library, and it is converted to RIFF
+    bool Parse(const string& Source, const string& FileName, bool IsRiff, bool IsModified, const vector<pair<string, string> >& Metadata)
     {
         json_value_s* Root=json_parse(Source.data(), Source.size());
-        if (!Root || !json_value_as_object(Root))
+        json_array_s* Assertions=Array_Get(Root, "assertions");
+        json_array_s* Ingredients=Array_Get(Root, "ingredients");
+        if (!Root || !json_value_as_object(Root) || (!Assertions && Json_Find(Root, "assertions")) || (!Ingredients && Json_Find(Root, "ingredients")))
         {
             free(Root);
             return false;
         }
 
         //Content provided by the user
-        json_array_s* Assertions=Array_Get(Root, "assertions");
         json_value_s* Origin=NULL; //Actions assertion with the origin of the content
         bool HasActions=false;
         if (Assertions)
@@ -828,33 +830,36 @@ struct C2PA_Definition
                     }
             }
         HasOrigin=Origin;
-        json_array_s* Ingredients=Array_Get(Root, "ingredients");
+        string Ingredients_List;
         if (Ingredients)
             for (json_array_element_s* Element=Ingredients->start; Element; Element=Element->next)
             {
                 HasIngredients=true;
                 if (Json_Text(Json_Find(Element->value, "relationship"))=="parentOf")
                     HasOrigin=true;
+                Ingredients_List+=Json_Write(Element->value)+',';
             }
 
         //Assertions
-        string Edited=IsModified?C2PA_Action("c2pa.edited.metadata"):string();
+        string Parent=HasOrigin?string():string("\"ingredientIds\":[")+C2PA_Ingredient_Parent+']';
+        string Done; //Actions done by BWF MetaEdit, each one being preceded by a comma
+        if (!IsRiff)
+            Done+=','+C2PA_Action("c2pa.repackaged", Parent);
+        if (IsModified)
+            Done+=','+C2PA_Action("c2pa.edited.metadata");
         string List;
-        if (HasHistory && !HasOrigin)
+        if (!HasOrigin)
         {
             List+="{\"label\":\"c2pa.actions.v2\",\"created\":true,\"data\":{\"allActionsIncluded\":";
             List+=HasActions?"false":"true"; //We do not know if the list from the user is complete
-            List+=",\"actions\":["+C2PA_Action("c2pa.opened", string("\"ingredientIds\":[")+C2PA_Ingredient_Parent+']');
-            if (!Edited.empty())
-                List+=','+Edited;
-            List+="]}}";
+            List+=",\"actions\":["+C2PA_Action("c2pa.opened", Parent)+Done+"]}}";
         }
         if (Assertions)
             for (json_array_element_s* Element=Assertions->start; Element; Element=Element->next)
             {
                 if (!List.empty())
                     List+=',';
-                List+=Element->value==Origin?Origin_Get(Origin, Edited):Json_Write(Element->value);
+                List+=Element->value==Origin?Origin_Get(Origin, Done):Json_Write(Element->value);
             }
         string MetadataAssertion=Metadata_Get(Metadata);
         if (!MetadataAssertion.empty())
@@ -864,6 +869,8 @@ struct C2PA_Definition
         json_fields Fields;
         if (!List.empty())
             Fields.push_back(make_pair(string("assertions"), '['+List+']'));
+        if (!HasOrigin && !IsRiff)
+            Fields.push_back(make_pair(string("ingredients"), '['+Ingredients_List+Parent_Get(FileName)+']'));
         Fields.push_back(make_pair(string("claim_generator_info"), GeneratorInfo_Get(Root)));
         if (!Json_Find(Root, "title"))
             Fields.push_back(make_pair(string("title"), '"'+Json_EscapeString(C2PA_BaseFileName(FileName))+'"'));
@@ -875,6 +882,12 @@ struct C2PA_Definition
         return true;
     }
 
+    //File before its modification, as an ingredient
+    static string Parent_Get(const string& FileName)
+    {
+        return string("{\"label\":")+C2PA_Ingredient_Parent+",\"relationship\":\"parentOf\",\"format\":\"audio/wav\",\"title\":\""+Json_EscapeString(C2PA_BaseFileName(FileName))+"\"}";
+    }
+
 private:
     static json_array_s* Array_Get(json_value_s* Value, const char* Name)
     {
@@ -882,15 +895,15 @@ private:
         return Array?json_value_as_array(Array):NULL;
     }
 
-    //Origin of the content declared by the user, completed with the modification of the metadata
-    static string Origin_Get(json_value_s* Assertion, const string& Edited)
+    //Origin of the content declared by the user, completed with the actions done by BWF MetaEdit
+    static string Origin_Get(json_value_s* Assertion, const string& Done)
     {
         json_value_s* Data=Json_Find(Assertion, "data");
         json_fields Data_Fields;
-        if (!Edited.empty())
+        if (!Done.empty())
         {
             string Actions=Json_Write(Json_Find(Data, "actions"));
-            Data_Fields.push_back(make_pair(string("actions"), Actions.substr(0, Actions.size()-1)+','+Edited+']'));
+            Data_Fields.push_back(make_pair(string("actions"), Actions.substr(0, Actions.size()-1)+Done+']'));
         }
         if (!Json_Find(Data, "allActionsIncluded"))
             Data_Fields.push_back(make_pair(string("allActionsIncluded"), string("false")));
@@ -1027,7 +1040,7 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, boo
         return false;
     }
 
-    //File format, RF64 and BW64 files are accepted here only if they may be converted to RIFF
+    //File format, RF64 and BW64 files are accepted here only if they are converted to RIFF
     C2PA_FileStreamContext Source;
     Source.F=C2PA_FileOpen(Global->File_Name, false);
     if (!Source.F)
@@ -1036,7 +1049,7 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, boo
         return false;
     }
     bool IsRiff=C2PA_IsRiff(Source.F);
-    if (!IsRiff && !Handler->RevertToRiff)
+    if (Global->ds64)
     {
         fclose(Source.F);
         C2PA_Error(Handler, Global, "C2PA signing, RF64 and BW64 files are not supported by the C2PA library");
@@ -1044,14 +1057,15 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, boo
     }
 
     C2PA_Definition Definition;
-    if (!Definition.Parse(Handler->C2PA_SignManifestJson, Global->File_Name.To_UTF8(), Global->C2PA, IsModified, Metadata))
+    if (!Definition.Parse(Handler->C2PA_SignManifestJson, Global->File_Name.To_UTF8(), IsRiff, IsModified, Metadata))
     {
         fclose(Source.F);
-        C2PA_Error(Handler, Global, "C2PA signing, the signing manifest is not a valid JSON object");
+        C2PA_Error(Handler, Global, "C2PA signing, the signing manifest is not valid (JSON object expected, with lists of assertions and ingredients)");
         return false;
     }
 
-    //The existing manifest is kept as the history of the file, except if the user states something else
+    //The file before its modification is the source of the signed one, with its manifest (history) if there is one,
+    //except if the user states something else
     bool KeepHistory=Global->C2PA && !Definition.HasOrigin;
     if (Global->C2PA && Definition.HasOrigin)
         C2PA_Warning(Handler, Global, "C2PA signing, the history of the existing manifest is not kept because the signing manifest already declares the origin of the content");
@@ -1068,18 +1082,18 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, boo
 
     Builder=C2PA_BuilderNew(Context, Definition.Json);
     bool IsOk=Builder!=NULL;
-    if (IsOk && KeepHistory)
+    if (IsOk && !Definition.HasOrigin && IsRiff)
     {
         C2paStream* Stream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&Source), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL);
-        string Ingredient=string("{\"label\":")+C2PA_Ingredient_Parent+",\"relationship\":\"parentOf\",\"title\":\""+Json_EscapeString(C2PA_BaseFileName(Global->File_Name.To_UTF8()))+"\"}";
-        IsOk=Stream && c2pa_builder_add_ingredient_from_stream(Builder, Ingredient.c_str(), "audio/wav", Stream)==0;
+        string Parent=C2PA_Definition::Parent_Get(Global->File_Name.To_UTF8());
+        IsOk=Stream && c2pa_builder_add_ingredient_from_stream(Builder, Parent.c_str(), "audio/wav", Stream)==0;
         if (Stream)
             c2pa_release_stream(Stream);
     }
     fclose(Source.F);
     if (!IsOk)
     {
-        C2PA_Error(Handler, Global, "C2PA signing, unable to "+string(KeepHistory?"keep the history of the existing manifest":"configure the manifest builder")+", the file is not modified: "+C2PA_LastError());
+        C2PA_Error(Handler, Global, "C2PA signing, unable to "+string(KeepHistory?"keep the history of the existing manifest":"create the manifest")+", the file is not modified: "+C2PA_LastError());
         return false;
     }
 

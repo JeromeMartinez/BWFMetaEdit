@@ -35,10 +35,11 @@ EOF
 echo '{"title":' > "${test}/truncated.json"
 echo '[]' > "${test}/array.json"
 echo '{"assertions":"text"}' > "${test}/assertions.json"
+echo '{"ingredients":{}}' > "${test}/ingredients.json"
 testfile="${test}/invalid.wav"
 cp "${original}" "${testfile}"
 credentials="--C2PA-Sign-Certificate=${test}/signer.pem --C2PA-Sign-Key=${test}/signer.key --C2PA-Sign-Algorithm=es256"
-for manifest in truncated array assertions missing ; do
+for manifest in truncated array assertions ingredients missing ; do
     expect_failure "invalid/${manifest}" ${credentials} --C2PA-Sign-Manifest="${test}/${manifest}.json" --IART="other" "${testfile}"
     expect_same "invalid/${manifest}" "${original}" "${testfile}"
 done
@@ -46,6 +47,8 @@ for option in Certificate Key Algorithm ; do
     expect_failure "missing/${option}" $(echo "${sign}" | sed "s/--C2PA-Sign-${option}=[^ ]*//") --IART="other" "${testfile}"
     expect_same "missing/${option}" "${original}" "${testfile}"
 done
+expect_failure "invalid/option" --C2PA-Sign-Unknown ${credentials} --IART="other" "${testfile}"
+expect_same "invalid/option" "${original}" "${testfile}"
 expect_failure "invalid/algorithm" ${sign} --C2PA-Sign-Algorithm=unknown --IART="other" "${testfile}"
 expect_same "invalid/algorithm" "${original}" "${testfile}"
 expect_failure "invalid/other-algorithm" ${sign} --C2PA-Sign-Algorithm=es384 --IART="other" "${testfile}"

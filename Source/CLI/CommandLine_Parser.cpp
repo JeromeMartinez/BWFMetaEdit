@@ -181,6 +181,7 @@ int Parse(Core &C, string &Argument)
     OPTION("--c2pa-user-anchors=",                          C2PA_UserAnchors)
     OPTION("--c2pa-trust-list=",                            C2PA_TrustList)
     OPTION("--c2pa-sign-metadata",                          C2PA_Sign_Metadata)
+    OPTION("--c2pa-sign",                                   C2PA_Sign)
     #endif // defined(ENABLE_C2PA)
     //Default
     OPTION("--",                                            Default)
@@ -1091,6 +1092,29 @@ CL_OPTION(C2PA_Verify)
 
     C.VerifyC2PA=true;
     C.VerifyC2PA_Force=true;
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign)
+{
+    if (Argument!="--c2pa-sign") //Not an unknown option with the same beginning
+    {
+        std::cerr<<Argument<<" is unknown"<<std::endl;
+        return 1;
+    }
+
+    #if defined(C2PA_DYNAMIC_LOADING)
+    if (!C2PA_Available())
+    {
+        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+        return 1;
+    }
+    #endif // defined(C2PA_DYNAMIC_LOADING)
+
+    if (C.C2PA_SignManifestJson.empty())
+        C.C2PA_SignManifestJson="{}"; //All fields have a default value
 
     return -2; //Continue
 }
