@@ -666,6 +666,10 @@ GUI_Main_xxxx_CueDialog::GUI_Main_xxxx_CueDialog(Core* C, const string& FileName
     BitsPerSample=Ztring().From_UTF8(C->Get(FileName, "BitsPerSample")).To_int16u();
     Xml=C->Get(FileName, "cuexml");
     Xml2List();
+    string Xml_FromFile=Xml;
+    List2Xml();
+    Xml_Unmodified=Xml;
+    Xml=Xml_FromFile;
 
     //Buttons
     QDialogButtonBox::StandardButtons Buttons=QDialogButtonBox::Ok;
@@ -890,7 +894,8 @@ void GUI_Main_xxxx_CueDialog::hideEvent (QHideEvent*)
         return;
 
     List2Xml();
-    C->Set(FileName, "cuexml", Xml);
+    if (Xml!=Xml_Unmodified) //The table does not store all details from the file (e.g. Position), file must not be considered as modified if there is no edit
+        C->Set(FileName, "cuexml", Xml);
 }
 
 //***************************************************************************

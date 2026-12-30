@@ -206,6 +206,7 @@ private:
     Core*          C;
     std::string    FileName;
     std::string    Xml;
+    std::string    Xml_Unmodified; //Content of the table before any edit
     int32u         SampleRate;
     int16u         BitsPerSample;
     bool           IsAccepted;
