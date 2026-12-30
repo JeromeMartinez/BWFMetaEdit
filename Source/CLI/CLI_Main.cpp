@@ -38,6 +38,39 @@ extern ZtringList In_Core_File_List;
 //---------------------------------------------------------------------------
 
 //***************************************************************************
+// Helpers
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+static string Quote(const string &Argument)
+{
+    if (!Argument.empty() && Argument.find_first_of(" \t\r\n\"'\\*?$&|;<>()`")==string::npos)
+        return Argument;
+
+    #ifdef _WIN32
+    string ToReturn(1, '"');
+    for (size_t Pos=0; Pos<Argument.size(); Pos++)
+        ToReturn+=Argument[Pos]=='"'?string("\\\""):string(1, Argument[Pos]);
+    return ToReturn+'"';
+    #else
+    string ToReturn(1, '\'');
+    for (size_t Pos=0; Pos<Argument.size(); Pos++)
+        ToReturn+=Argument[Pos]=='\''?string("'\\''"):string(1, Argument[Pos]);
+    return ToReturn+'\'';
+    #endif
+}
+
+//---------------------------------------------------------------------------
+static bool Report_Write(Core &C)
+{
+    if (C.Report_Write())
+        return true;
+
+    std::cerr<<"--out-report=: error during file writing"<<std::endl;
+    return false;
+}
+
+//***************************************************************************
 // Main
 //***************************************************************************
 
@@ -62,6 +95,7 @@ int main(int argc, char* argv[])
 
     //Configure core
     Core C;
+    C.Report_CommandLine="bwfmetaedit";
 
     //Retrieve command line (mainly for Unicode) and parse it
     bool OneFileMode=false;
@@ -78,6 +112,7 @@ int main(int argc, char* argv[])
         #else
         string Argument(argv[Pos]);
         #endif
+        C.Report_CommandLine+=' '+Quote(Argument);
         size_t Egal_Pos=Argument.find(__T('='));
         if (Egal_Pos==string::npos)
             Egal_Pos=Argument.size();
@@ -159,6 +194,7 @@ int main(int argc, char* argv[])
             //Errors
             std::cerr<<C.Text_stderr.str()<<std::endl;
             std::cerr<<"Correct errors before trying again"<<std::endl;
+            Report_Write(C);
             #if defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
             C2PA_Unload();
             #endif // defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
@@ -184,6 +220,7 @@ int main(int argc, char* argv[])
         //Errors
         std::cerr<<C.Text_stderr.str()<<std::endl;
         std::cerr<<"Correct errors before trying again"<<std::endl;
+        Report_Write(C);
         #if defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
         C2PA_Unload();
         #endif // defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
@@ -200,7 +237,10 @@ int main(int argc, char* argv[])
     else
         std::cerr<<C.Text_stderr.str();
 
-    if (C.Text_stderr_Updated_Get())
+    //Report
+    bool Report_Written=Report_Write(C);
+
+    if (C.Text_stderr_Updated_Get() || !Report_Written)
     {
         #if defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
         C2PA_Unload();

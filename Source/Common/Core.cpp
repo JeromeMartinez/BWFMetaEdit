@@ -25,6 +25,8 @@
 #include <sstream>
 #include <ctime>
 #include <algorithm>
+#include <cstring>
+#include <iostream>
 #ifdef _WIN32
     #undef _TEXT
     #undef __TEXT
@@ -126,6 +128,18 @@ bool Prepare_Xml_For_Nesting(std::string& Xml)
 //---------------------------------------------------------------------------
 
 //***************************************************************************
+// Helpers
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+static string Report_Time()
+{
+    Ztring ToReturn;
+    ToReturn.Date_From_Seconds_1970_Local((int32u)time(NULL));
+    return ToReturn.To_UTF8();
+}
+
+//***************************************************************************
 // Constructor/Destructor
 //***************************************************************************
 
@@ -151,6 +165,7 @@ Core::Core()
     SpecialChars_Enabled=false;
     Cout=Cout_None;
     Out_Log_cout=false;
+    Report_Started=Report_Time();
 
     Out_XML_Doc=NULL;
 
@@ -426,6 +441,7 @@ float Core::Menu_File_Open_Files_Finish_Middle ()
 
             StdAll(Handler);
             StdOut(Handler->first+": Is open");
+            Report_Add(Report_Files[Handler->first], "information", "Is open");
         }
 
         bool IsModified_Old=Handler->second.Riff->IsModified_Get();
@@ -2001,7 +2017,10 @@ void Core::Batch_Launch(handlers::iterator &Handler)
     if (!Simulation_Enabled)
         Batch_Launch_Write(Handler);
     else if (Handler->second.Riff->IsModified_Get() && !Batch_IsBackuping)
+    {
         StdOut(Handler->first+": would be modified (if no simulation)"); //Log
+        Report_Add(Report_Files[Handler->first], "information", "would be modified (if no simulation)");
+    }
 }
 
 //---------------------------------------------------------------------------
@@ -2625,6 +2644,7 @@ void Core::StdAll(handlers::iterator &Handler)
             File F(LogFile, File::Access_Write_Append);
             F.Write(Data);
         }
+        Report_Add(Report_Files[Handler->first], "information", Handler->second.Riff->Information.str(), Handler->first);
         Handler->second.Riff->Information.str(string());
     }
     if (Handler->second.Riff && !Handler->second.Riff->Warnings.str().empty())
@@ -2640,11 +2660,13 @@ void Core::StdAll(handlers::iterator &Handler)
             File F(LogFile, File::Access_Write_Append);
             F.Write(Data);
         }
+        Report_Add(Report_Files[Handler->first], "warning", Handler->second.Riff->Warnings.str(), Handler->first);
         Handler->second.Riff->Warnings.str(string());
     }
     if (Handler->second.Riff && !Handler->second.Riff->Errors.str().empty())
     {
-        StdErr(Handler->second.Riff->Errors.str());
+        StdErr_Internal(Handler->second.Riff->Errors.str());
+        Report_Add(Report_Files[Handler->first], "error", Handler->second.Riff->Errors.str(), Handler->first);
         if (!LogFile.empty())
         {
             Ztring Data;
@@ -2687,6 +2709,13 @@ void Core::StdErr(string Text)
     if (Text.empty())
         return;
 
+    StdErr_Internal(Text);
+    Report_Add(Report_General, "error", Text);
+}
+
+//---------------------------------------------------------------------------
+void Core::StdErr_Internal(const string &Text)
+{
     time_t Time=time(NULL);
     Ztring TimeS; TimeS.Date_From_Seconds_1970_Local((int32u)Time);
 
@@ -2694,6 +2723,105 @@ void Core::StdErr(string Text)
     Text_stderr<<TimeS.To_UTF8()<<" "<<Text<<endl;
     Text_stdall<<TimeS.To_UTF8()<<" "<<Text<<endl;
     Text_stderr_Updated=true;
+}
+
+//---------------------------------------------------------------------------
+void Core::Report_Add(report_events &Events, const char* Type, const string &Text, const string &FileName)
+{
+    if (Out_Report_FileName.empty() || Batch_IsBackuping)
+        return;
+
+    report_event Event;
+    Event.Time=Report_Time();
+    Event.Type=Type;
+
+    //One event per line, without the file name
+    stringstream Lines(Text);
+    while (getline(Lines, Event.Text))
+    {
+        if (!Event.Text.empty() && Event.Text[Event.Text.size()-1]=='\r')
+            Event.Text.erase(Event.Text.size()-1);
+        if (!FileName.empty() && Event.Text.compare(0, FileName.size()+2, FileName+": ")==0)
+            Event.Text.erase(0, FileName.size()+2);
+        if (!Event.Text.empty())
+            Events.push_back(Event);
+    }
+}
+
+//---------------------------------------------------------------------------
+bool Core::Report_Write()
+{
+    if (Out_Report_FileName.empty())
+        return true;
+
+    //Files without any event (e.g. not processed due to an error in another file)
+    for (handlers::iterator Handler=Handlers.begin(); Handler!=Handlers.end(); Handler++)
+        Report_Files[Handler->first];
+
+    //Content
+    tinyxml2::XMLDocument Document;
+    Document.InsertEndChild(Document.NewDeclaration());
+    tinyxml2::XMLElement* Root=Document.NewElement("BWFMetaEditReport");
+    Document.InsertEndChild(Root);
+
+    size_t Counts[3]={};
+    tinyxml2::XMLElement* Files=Document.NewElement("Files");
+    for (map<string, report_events>::iterator File=Report_Files.begin(); File!=Report_Files.end(); File++)
+    {
+        size_t Status=File->second.empty()?2:0;
+        for (size_t Pos=0; Pos<File->second.size(); Pos++)
+            if (!strcmp(File->second[Pos].Type, "error"))
+                Status=1;
+        Counts[Status]++;
+
+        tinyxml2::XMLElement* Element=Files->InsertNewChildElement("File");
+        Element->SetAttribute("name", File->first.c_str());
+        Element->SetAttribute("status", Status==0?"success":(Status==1?"failure":"not processed"));
+        if (!File->second.empty())
+        {
+            Element->SetAttribute("started", File->second.front().Time.c_str());
+            Element->SetAttribute("ended", File->second.back().Time.c_str());
+        }
+        for (size_t Pos=0; Pos<File->second.size(); Pos++)
+        {
+            tinyxml2::XMLElement* Event=Element->InsertNewChildElement("Event");
+            Event->SetAttribute("time", File->second[Pos].Time.c_str());
+            Event->SetAttribute("type", File->second[Pos].Type);
+            Event->SetText(File->second[Pos].Text.c_str());
+        }
+    }
+
+    Root->InsertNewChildElement("Program")->SetText(NameVersion_Text());
+    Root->InsertNewChildElement("CommandLine")->SetText(Report_CommandLine.c_str());
+    Root->InsertNewChildElement("Started")->SetText(Report_Started.c_str());
+    Root->InsertNewChildElement("Ended")->SetText(Report_Time().c_str());
+    tinyxml2::XMLElement* Summary=Root->InsertNewChildElement("Summary");
+    Summary->SetAttribute("files", Ztring::ToZtring(Report_Files.size()).To_UTF8().c_str());
+    Summary->SetAttribute("success", Ztring::ToZtring(Counts[0]).To_UTF8().c_str());
+    Summary->SetAttribute("failure", Ztring::ToZtring(Counts[1]).To_UTF8().c_str());
+    if (Counts[2])
+        Summary->SetAttribute("notprocessed", Ztring::ToZtring(Counts[2]).To_UTF8().c_str());
+    for (size_t Pos=0; Pos<Report_General.size(); Pos++)
+    {
+        tinyxml2::XMLElement* Event=Root->InsertNewChildElement("Event");
+        Event->SetAttribute("time", Report_General[Pos].Time.c_str());
+        Event->SetAttribute("type", Report_General[Pos].Type);
+        Event->SetText(Report_General[Pos].Text.c_str());
+    }
+    Root->InsertEndChild(Files);
+
+    tinyxml2::XMLPrinter Printer;
+    Document.Print(&Printer);
+
+    //Output
+    if (Out_Report_FileName=="-")
+    {
+        cout<<Printer.CStr();
+        return true;
+    }
+    File F;
+    size_t Size=Printer.CStrSize()-1; //Without the null terminator
+    return F.Create(Ztring().From_UTF8(Out_Report_FileName)) && F.Write((const int8u*)Printer.CStr(), Size)==Size;
 }
 
 //---------------------------------------------------------------------------

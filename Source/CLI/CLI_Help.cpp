@@ -52,6 +52,10 @@ std::string Help()
     ToDisplay<<""<<std::endl;
     ToDisplay<<"--verbose, -v           Display more details about modified values"<<std::endl;
     ToDisplay<<""<<std::endl;
+    ToDisplay<<"--out-report=           Write a report in XML format in the specified file ('-' for current display):"<<std::endl;
+    ToDisplay<<"                        command line, start and end times, count of successes and failures,"<<std::endl;
+    ToDisplay<<"                        actions and errors of each file"<<std::endl;
+    ToDisplay<<""<<std::endl;
     ToDisplay<<"--simulate, -s          Simulate only (no write)"<<std::endl;
     ToDisplay<<""<<std::endl;
     ToDisplay<<"--specialchars          \\ is considered as an escape char (e.g. \\r and \\n)"<<std::endl;

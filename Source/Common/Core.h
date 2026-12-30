@@ -171,6 +171,8 @@ public:
     bool                                Batch_Enabled;
     bool                                Batch_IsBackuping; //Does not read modifications, only data from the file
     bool                                Out_Log_cout;
+    string                              Out_Report_FileName;
+    string                              Report_CommandLine;
     Riff_Handler::rules                 Rules;
     string                              OpenSaveFolder;
     Ztring                              ApplicationFolder;
@@ -199,6 +201,9 @@ public:
     //Status
     void                                StdOut(string Text);
     void                                StdErr(string Text);
+
+    //Report (list of the operations with their results)
+    bool                                Report_Write();
     ostringstream                       Text_stdall;
     ostringstream                       Text_stdout;
     ostringstream                       Text_stderr;
@@ -285,6 +290,20 @@ protected:
     //Status
     void                                StdClear(handlers::iterator &Handler);
     void                                StdAll(handlers::iterator &Handler);
+    void                                StdErr_Internal(const string &Text);
+
+    //Report
+    struct report_event
+    {
+        string                          Time;
+        const char                     *Type;
+        string                          Text;
+    };
+    typedef vector<report_event> report_events;
+    map<string, report_events>          Report_Files; //Key is the file name
+    report_events                       Report_General; //Not linked to a file
+    string                              Report_Started;
+    void                                Report_Add(report_events &Events, const char* Type, const string &Text, const string &FileName=string());
     bool                                Text_stderr_Updated;
 
     //Temp

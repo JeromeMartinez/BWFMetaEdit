@@ -186,6 +186,23 @@ fi
 # Check presence of enclosing cdata for non-utf-8-compatible encoded xml
 [ "$(echo "${cmd_stdout}" | xmllint --xpath 'conformance_point_document/File/iXML/text()' -)" != "<![CDATA["* ] || error "xmloutput/out-xml" "missing cdata for non-utf8-compatible encoding"
 
+# Report
+report="${test}/report.xml"
+printf 'not a wav file' > "${test}/invalid.wav"
+run_bwfmetaedit --MD5-Embed --out-report="${report}" --continue-errors "${test}/${testfile}" "${test}/invalid.wav"
+if ! grep -q "<CommandLine>bwfmetaedit --MD5-Embed --out-report=${report} " "${report}" ; then
+    error "${test}/report" "command line not found"
+fi
+if ! grep -q '<Summary files="2" success="1" failure="1"/>' "${report}" ; then
+    error "${test}/report" "wrong summary"
+fi
+if ! grep -q "<File name=\"${test}/${testfile}\" status=\"success\"" "${report}" ; then
+    error "${test}/report" "wrong status of the valid file"
+fi
+if ! grep -q "<File name=\"${test}/invalid.wav\" status=\"failure\"" "${report}" ; then
+    error "${test}/report" "wrong status of the invalid file"
+fi
+
 rm -fr "${test}"
 
 exit ${status}

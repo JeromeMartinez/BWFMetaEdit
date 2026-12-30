@@ -101,6 +101,7 @@ int Parse(Core &C, string &Argument)
 
     OPTION("--verbose",                                     Log_cout)
     OPTION("-v",                                            Log_cout)
+    OPTION("--out-report=",                                 Out_Report_File)
 
     OPTION("--simulate",                                    Simulate)
     OPTION("-s",                                            Simulate)
@@ -412,6 +413,15 @@ CL_OPTION(Log_cout)
     UNUSED_PARAMETER(Argument);
 
     C.Out_Log_cout=true;
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(Out_Report_File)
+{
+    //Form : --out-report=(FileName)
+    C.Out_Report_FileName.assign(Argument, 13, std::string::npos);
 
     return -2; //Continue
 }
