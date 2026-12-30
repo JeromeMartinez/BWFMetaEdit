@@ -158,7 +158,7 @@ int main(int argc, char* argv[])
     {
         bool IsOK=true;
         for (size_t Pos=0; Pos<Files.size(); Pos++)
-            if (!Split_ByCue(Files[Pos].To_UTF8()))
+            if (!(Split_Mode=="fmt"?Split_ByFmt(Files[Pos].To_UTF8()):Split_ByCue(Files[Pos].To_UTF8())))
                 IsOK=false;
         #if defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
         C2PA_Unload();

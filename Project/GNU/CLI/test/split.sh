@@ -50,6 +50,30 @@ if [ "${?}" -ne 0 ] ; then
     error "${test}/overwrite" "existing files are overwritten"
 fi
 
+# several fmt and data chunks, with different sampling rates
+rm "${test}"/test.*
+for rate in 48000 96000 ; do
+    ffmpeg -nostdin -f lavfi -i anoisesrc=duration=1:sample_rate=${rate} -c:a pcm_s16le -fflags +bitexact "${test}/${rate}.wav" >/dev/null 2>&1 || fatal "internal" "ffmpeg command failed"
+done
+run_bwfmetaedit --TimeReference=480 "${test}/48000.wav"
+cat "${test}/48000.wav" "${test}/96000.wav" > "${test}/test.wav"
+
+run_bwfmetaedit --split=fmt "${test}/test.wav"
+check_success
+if [ "${?}" -ne 0 ] ; then
+    error "${test}/fmt" "command failed"
+fi
+
+for file in "48000.wav test.001.wav" "96000.wav test.002.wav" ; do
+    set -- ${file}
+    [ "$(samples "${test}/${1}" | md5sum)" == "$(samples "${test}/${2}" | md5sum)" ] || error "${test}/fmt" "audio is different"
+done
+
+run_bwfmetaedit --out-core "${test}/test.002.wav"
+contains ",96960," "${cmd_stdout}" || error "${test}/fmt" "wrong TimeReference"
+run_bwfmetaedit --out-tech "${test}/test.002.wav"
+contains ",96000," "${cmd_stdout}" || error "${test}/fmt" "wrong sampling rate"
+
 rm -fr "${test}"
 
 exit ${status}

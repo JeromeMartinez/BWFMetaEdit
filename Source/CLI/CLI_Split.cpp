@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <iostream>
 #include <map>
+#include <set>
 #include <vector>
 using namespace std;
 using namespace ZenLib;
@@ -114,6 +115,12 @@ vector<chunk> Parse(File &F)
         Chunk.Name=Temp.substr(0, 4);
         Chunk.Offset=Pos+8;
         Chunk.Size=L4(Temp, 4);
+        if (Chunk.Name=="RIFF" && Pos+12<=File_Size && !Read(F, 4).compare("WAVE"))
+        {
+            //Another WAVE file after the first one, its chunks are handled as if they were in the first one
+            Pos+=12;
+            continue;
+        }
         if (Chunk.Name=="data" && Is64 && Chunk.Size==0xFFFFFFFF)
             Chunk.Size=Data_Size;
         if (Chunk.Size>File_Size-Chunk.Offset)
@@ -147,13 +154,16 @@ bool IsCopied(const chunk &Chunk)
 }
 
 //---------------------------------------------------------------------------
-string Bext_Update(string Content, int64u Start)
+string Bext_Update(string Content, int64u Start, int32u SamplingRate_First, int32u SamplingRate)
 {
     if (Content.size()<348)
         return Content;
 
     //TimeReference
-    int64u2LittleEndian((int8u*)&Content[338], L8(Content, 338)+Start);
+    int64u TimeReference=L8(Content, 338);
+    if (SamplingRate_First!=SamplingRate && SamplingRate_First)
+        TimeReference=(int64u)(((double)TimeReference)*SamplingRate/SamplingRate_First+0.5);
+    int64u2LittleEndian((int8u*)&Content[338], TimeReference+Start);
 
     //Loudness, values are about the whole audio so they are set to the "not used" value
     if (L2(Content, 346)>=2 && Content.size()>=422)
@@ -192,16 +202,17 @@ void Write_Sections(File &F, const string &FileName, const vector<chunk> &Chunks
             Before+='\0';
         string After;
         bool IsAfter=false;
+        set<string> Copied; //A chunk must be unique in a file
         for (size_t Chunk_Pos=0; Chunk_Pos<Chunks.size(); Chunk_Pos++)
         {
             const chunk &Chunk=Chunks[Chunk_Pos];
             if (Chunk.Name=="data")
                 IsAfter=true;
-            if (!IsCopied(Chunk))
+            if (!IsCopied(Chunk) || !Copied.insert(Chunk.Name+(Chunk.Name=="LIST"?Chunk.Content.substr(0, 4):string())).second)
                 continue;
             string &Destination=IsAfter?After:Before;
             Destination+=Header(Chunk.Name.c_str(), Chunk.Size);
-            Destination+=Chunk.Name=="bext"?Bext_Update(Chunk.Content, Section.Start):Chunk.Content;
+            Destination+=Chunk.Name=="bext"?Bext_Update(Chunk.Content, Section.Start, L4(Sections[0].Fmt, 4), L4(Section.Fmt, 4)):Chunk.Content;
             if (Chunk.Size%2)
                 Destination+='\0';
         }
@@ -308,6 +319,44 @@ vector<section> Sections_ByCue(const vector<chunk> &Chunks)
 }
 
 //---------------------------------------------------------------------------
+vector<section> Sections_ByFmt(const vector<chunk> &Chunks)
+{
+    vector<section> Sections;
+    const chunk* Fmt=NULL;
+    double Start=0; //In seconds, sampling rate may be different
+    for (size_t Pos=0; Pos<Chunks.size(); Pos++)
+    {
+        const chunk &Chunk=Chunks[Pos];
+        if (Chunk.Name=="fmt ")
+        {
+            if (Chunk.Size<16)
+                throw split_exception("fmt chunk is too small");
+            Fmt=&Chunk;
+        }
+        if (Chunk.Name=="data")
+        {
+            if (!Fmt)
+                throw split_exception("data chunk without fmt chunk");
+            int32u SamplingRate=L4(Fmt->Content, 4);
+            int32u ByteRate=L4(Fmt->Content, 8);
+            section Section;
+            Section.Fmt=Fmt->Content;
+            Section.Start=(int64u)(Start*SamplingRate+0.5);
+            Section.Label=Ztring::ToZtring(SamplingRate).To_UTF8()+" Hz, "+Ztring::ToZtring(L2(Fmt->Content, 2)).To_UTF8()+" channel(s), "+Ztring::ToZtring(L2(Fmt->Content, 14)).To_UTF8()+" bits";
+            Section.Data_Offset=Chunk.Offset;
+            Section.Data_Size=Chunk.Size;
+            Sections.push_back(Section);
+            if (ByteRate)
+                Start+=((double)Chunk.Size)/ByteRate;
+        }
+    }
+    if (Sections.size()<2)
+        throw split_exception("there is only one data chunk, nothing to split");
+
+    return Sections;
+}
+
+//---------------------------------------------------------------------------
 bool Split(const string &FileName, vector<section> (*Sections_Get)(const vector<chunk> &Chunks))
 {
     try
@@ -337,4 +386,10 @@ bool Split(const string &FileName, vector<section> (*Sections_Get)(const vector<
 bool Split_ByCue (const string &FileName)
 {
     return Split(FileName, Sections_ByCue);
+}
+
+//---------------------------------------------------------------------------
+bool Split_ByFmt (const string &FileName)
+{
+    return Split(FileName, Sections_ByFmt);
 }

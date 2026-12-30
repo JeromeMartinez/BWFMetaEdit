@@ -988,9 +988,9 @@ CL_OPTION(Split)
 {
     //Form : --split=(Mode)
     Split_Mode.assign(Argument, 8, std::string::npos);
-    if (Split_Mode!="cue")
+    if (Split_Mode!="cue" && Split_Mode!="fmt")
     {
-        std::cerr<<"Unknown mode for --split=, must be cue"<<std::endl;
+        std::cerr<<"Unknown mode for --split=, must be cue or fmt"<<std::endl;
         return 1;
     }
 

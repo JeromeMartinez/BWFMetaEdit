@@ -22,5 +22,6 @@
 // Create one file per section (FileName.001.wav, FileName.002.wav...), input file is not modified
 // Return false in case of error (message is sent to cerr)
 bool Split_ByCue (const std::string &FileName);
+bool Split_ByFmt (const std::string &FileName);
 
 #endif

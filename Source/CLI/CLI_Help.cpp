@@ -207,6 +207,8 @@ std::string Help()
     ToDisplay<<"--remove-chunks=        Remove specified items from the WAVE chunk tree (comma separated list)"<<std::endl;
     ToDisplay<<""<<std::endl;
     ToDisplay<<"--split=cue             Create one file per cue point (FileName.001.wav, FileName.002.wav...)"<<std::endl;
+    ToDisplay<<"--split=fmt             Create one file per data chunk, with the corresponding fmt chunk"<<std::endl;
+    ToDisplay<<"                        (e.g. malformed files having several headers)"<<std::endl;
     ToDisplay<<"                        Input file is not modified, metadata is copied, TimeReference is updated"<<std::endl;
     ToDisplay<<"                        Other options are ignored"<<std::endl;
     ToDisplay<<"                        Chunk identifier must be 4 characters long and is case sensitive"<<std::endl;
