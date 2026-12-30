@@ -30,6 +30,7 @@
 #include <QTabWidget>
 #include <QCheckBox>
 #include <QComboBox>
+#include <QFile>
 #include <QRadioButton>
 #include <QPushButton>
 #include <QLineEdit>
@@ -79,6 +80,13 @@ static bool C2PA_ReadWholeFile(const string& FileName, string& Content)
     delete[] Buffer;
 
     return Buffer_Offset==F_Size;
+}
+
+//---------------------------------------------------------------------------
+//There may be a private key in the config file
+static void C2PA_Config_Protect(const string &FileName)
+{
+    QFile::setPermissions(QString::fromUtf8(FileName.c_str()), QFile::ReadOwner|QFile::WriteOwner);
 }
 
 //---------------------------------------------------------------------------
@@ -518,6 +526,9 @@ void GUI_Preferences::OnLoad()
         if (Config.empty())
             return; //There is a problem
     }
+    #if defined(ENABLE_C2PA)
+    C2PA_Config_Protect(ConfigFileName);
+    #endif // defined(ENABLE_C2PA)
 
     //Legacy
     if (Config("MD5Generated").empty())
@@ -729,6 +740,9 @@ void GUI_Preferences::OnSave()
 
     File Prefs;
     Prefs.Create(Ztring().From_UTF8(ConfigFileName));
+    #if defined(ENABLE_C2PA)
+    C2PA_Config_Protect(ConfigFileName);
+    #endif // defined(ENABLE_C2PA)
     for (size_t Group=0; Group<Group_Max; Group++)
     {
         for (size_t Option=0; Option<Groups[Group].Option_Size; Option++)
