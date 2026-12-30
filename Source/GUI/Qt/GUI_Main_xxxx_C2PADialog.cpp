@@ -29,6 +29,7 @@
 #include <QMessageBox>
 #include <QApplication>
 #include <QScreen>
+#include <QCheckBox>
 #include <QComboBox>
 #include <QLineEdit>
 #include <QJsonArray>
@@ -312,8 +313,30 @@ void GUI_Main_xxxx_C2PADialog::OnMenu_Create ()
 
     QDialogButtonBox* Buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
     QPushButton* Ok=Buttons->button(QDialogButtonBox::Ok);
-    Ok->setEnabled(false);
-    connect(SourceType, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), Ok, [Ok](int Index) {Ok->setEnabled(Index>0);});
+
+    QCheckBox* KeepHistory=NULL;
+    if (Status!="No")
+    {
+        KeepHistory=new QCheckBox(tr("Keep the existing manifest as the history of the file"));
+        KeepHistory->setChecked(true);
+    }
+    QLabel* Warning=new QLabel(tr("The history from the existing C2PA manifest will be lost."));
+    Warning->setWordWrap(true);
+    Warning->setStyleSheet("color: "+GUI_Colors::Warning()+"; font-weight: bold;");
+
+    auto Update=[=]()
+    {
+        //The origin is not used if the history is kept, because it is already in the history
+        bool Keep=KeepHistory && KeepHistory->isChecked();
+        SourceType->setItemText(0, Keep?tr("As stated in the existing manifest"):tr("Select..."));
+        SourceType->setEnabled(!Keep);
+        Description->setEnabled(!Keep);
+        Warning->setVisible(KeepHistory && !Keep);
+        Ok->setEnabled(Keep || SourceType->currentIndex()>0);
+    };
+    connect(SourceType, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), &Form, [Update](int) {Update();});
+    if (KeepHistory)
+        connect(KeepHistory, &QCheckBox::toggled, &Form, [Update](bool) {Update();});
     connect(Buttons, SIGNAL(accepted()), &Form, SLOT(accept()));
     connect(Buttons, SIGNAL(rejected()), &Form, SLOT(reject()));
 
@@ -324,32 +347,32 @@ void GUI_Main_xxxx_C2PADialog::OnMenu_Create ()
 
     QVBoxLayout* L=new QVBoxLayout(&Form);
     L->addLayout(Fields);
-    if (Status!="No")
-    {
-        QLabel* Warning=new QLabel(tr("This file already has a C2PA manifest. It will be replaced, and its history will not be kept."));
-        Warning->setWordWrap(true);
-        Warning->setStyleSheet("color: "+GUI_Colors::Warning()+"; font-weight: bold;");
-        L->addWidget(Warning);
-    }
+    if (KeepHistory)
+        L->addWidget(KeepHistory);
+    L->addWidget(Warning);
     L->addWidget(Buttons);
+    Update();
 
     if (Form.exec()!=QDialog::Accepted)
         return;
 
-    QJsonObject Action;
-    Action["action"]="c2pa.created";
-    Action["digitalSourceType"]="http://cv.iptc.org/newscodes/digitalsourcetype/"+SourceType->currentData().toString();
-    if (!Description->text().trimmed().isEmpty())
-        Action["description"]=Description->text().trimmed();
-    QJsonObject Data;
-    Data["actions"]=QJsonArray()<<Action;
-    QJsonObject Assertion;
-    Assertion["label"]="c2pa.actions";
-    Assertion["data"]=Data;
     QJsonObject SignManifest;
     if (!Title->text().trimmed().isEmpty())
         SignManifest["title"]=Title->text().trimmed();
-    SignManifest["assertions"]=QJsonArray()<<Assertion;
+    if (!KeepHistory || !KeepHistory->isChecked())
+    {
+        QJsonObject Action;
+        Action["action"]="c2pa.created";
+        Action["digitalSourceType"]="http://cv.iptc.org/newscodes/digitalsourcetype/"+SourceType->currentData().toString();
+        if (!Description->text().trimmed().isEmpty())
+            Action["description"]=Description->text().trimmed();
+        QJsonObject Data;
+        Data["actions"]=QJsonArray()<<Action;
+        QJsonObject Assertion;
+        Assertion["label"]="c2pa.actions";
+        Assertion["data"]=Data;
+        SignManifest["assertions"]=QJsonArray()<<Assertion;
+    }
 
     C->Set(FileName, "C2PASignManifest", QJsonDocument(SignManifest).toJson(QJsonDocument::Compact).toStdString());
     SignManifestPath.clear();

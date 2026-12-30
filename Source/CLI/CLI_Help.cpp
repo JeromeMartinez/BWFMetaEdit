@@ -193,6 +193,8 @@ std::string Help()
     ToDisplay<<"                        Argument is the path to a JSON C2PA manifest definition (claim_generator_info,"<<std::endl;
     ToDisplay<<"                        title, assertions...); claim_generator_info, title and format default to"<<std::endl;
     ToDisplay<<"                        BWFMetaEdit/<version>, the file name and 'audio/x-wav' if not provided"<<std::endl;
+    ToDisplay<<"                        An existing C2PA manifest is kept as history, except if the definition has a"<<std::endl;
+    ToDisplay<<"                        c2pa.created or c2pa.opened action or a parent ingredient"<<std::endl;
     ToDisplay<<"                        Requires --C2PA-Sign-Certificate= and --C2PA-Sign-Key="<<std::endl;
     ToDisplay<<"--C2PA-Sign-Certificate= Path to the PEM signing certificate (chain)"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Key=        Path to the PEM private key"<<std::endl;

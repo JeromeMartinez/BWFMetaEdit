@@ -178,6 +178,30 @@ run_bwfmetaedit ${sign} "${test}/reject.wav"
 run_bwfmetaedit --C2PA-Verify ${anchors} --out-tech "${test}/reject.wav"
 expect_status "signed-again" "Trusted"
 
+# signing again without origin, the previous manifest is kept as history
+echo '{"title":"C2PA_edit"}' > "${test}/edit.json"
+history_sign="${sign} --C2PA-Sign-Manifest=${test}/edit.json"
+cp "${signed}" "${test}/history.wav"
+run_bwfmetaedit ${history_sign} --IART="other" "${test}/history.wav"
+check_success || error "${test}/history" "signing failed"
+run_bwfmetaedit --C2PA-Verify ${anchors} --out-tech "${test}/history.wav"
+expect_status "history" "Trusted"
+run_bwfmetaedit --out-C2PA-json "${test}/history.wav"
+python3 - "${test}/history.wav.C2PA.json" <<'EOF' || error "${test}/history" "unexpected manifest content"
+import json, sys
+m = json.load(open(sys.argv[1], encoding='utf-8'))["manifests"]
+assert len(m) == 2
+actions = [a["action"] for a in m[0]["assertions"]["c2pa.actions.v2"]["actions"]]
+assert actions == ["c2pa.opened", "c2pa.edited.metadata"], actions
+assert "C2PA_test" in json.dumps(m[1])
+EOF
+
+# existing manifest not readable, history can not be kept and the file must not be changed
+cp "${test}/damaged.wav" "${test}/damaged2.wav"
+run_bwfmetaedit ${history_sign} --IART="other" "${test}/damaged2.wav"
+check_failure || error "${test}/history/damaged" "signing succeeded"
+cmp -s "${test}/damaged.wav" "${test}/damaged2.wav" || error "${test}/history/damaged" "file modified"
+
 # signing error, the file must not be changed
 cp "${test}/original.wav" "${test}/badkey.wav"
 for key in ca.pem ca.key ; do # not a key, key of another certificate

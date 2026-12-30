@@ -30,7 +30,8 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global);
 
 //---------------------------------------------------------------------------
 //Signing is in 2 steps:
-//- Prepare(), before the file is modified: checks everything which can be checked
+//- Prepare(), before the file is modified: checks everything which can be checked, and reads the existing manifest
+//  while it still matches the content of the file
 //- Sign(), once the modified file is written
 class C2PA_Signing
 {
@@ -38,7 +39,7 @@ public:
     C2PA_Signing();
     ~C2PA_Signing();
 
-    bool Prepare(Riff_Handler* Handler, Riff_Base::global* Global);
+    bool Prepare(Riff_Handler* Handler, Riff_Base::global* Global, bool IsModified);
     bool Sign(Riff_Handler* Handler, Riff_Base::global* Global);
 
 private:

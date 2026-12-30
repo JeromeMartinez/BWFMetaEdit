@@ -969,7 +969,12 @@ bool Riff_Handler::Save()
     C2PA_Signing Signing;
     if (!C2PA_SignManifestJson.empty() && !(Chunks->Global->C2PA && C2PA_Reject))
     {
-        if (!Signing.Prepare(this, Chunks->Global))
+        string Staged;
+        Staged.swap(C2PA_SignManifestJson); //A staged manifest is not a modification of the metadata
+        bool IsModified=IsModified_Get_Internal();
+        Staged.swap(C2PA_SignManifestJson);
+
+        if (!Signing.Prepare(this, Chunks->Global, IsModified))
             return false;
     }
     #endif // defined(ENABLE_C2PA)

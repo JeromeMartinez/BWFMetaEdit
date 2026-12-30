@@ -75,6 +75,9 @@ static decltype(&c2pa_builder_from_context)     p_c2pa_builder_from_context=NULL
 static decltype(&c2pa_builder_with_definition)  p_c2pa_builder_with_definition=NULL;
 static decltype(&c2pa_signer_from_info)         p_c2pa_signer_from_info=NULL;
 static decltype(&c2pa_builder_sign)             p_c2pa_builder_sign=NULL;
+static decltype(&c2pa_builder_set_intent)       p_c2pa_builder_set_intent=NULL;
+static decltype(&c2pa_builder_add_action)       p_c2pa_builder_add_action=NULL;
+static decltype(&c2pa_builder_add_ingredient_from_stream) p_c2pa_builder_add_ingredient_from_stream=NULL;
 
 #define c2pa_free                               p_c2pa_free
 #define c2pa_context_new                        p_c2pa_context_new
@@ -94,6 +97,9 @@ static decltype(&c2pa_builder_sign)             p_c2pa_builder_sign=NULL;
 #define c2pa_builder_with_definition            p_c2pa_builder_with_definition
 #define c2pa_signer_from_info                   p_c2pa_signer_from_info
 #define c2pa_builder_sign                       p_c2pa_builder_sign
+#define c2pa_builder_set_intent                 p_c2pa_builder_set_intent
+#define c2pa_builder_add_action                 p_c2pa_builder_add_action
+#define c2pa_builder_add_ingredient_from_stream p_c2pa_builder_add_ingredient_from_stream
 
 #define C2PA_SYM(_Name) \
     p_##_Name=reinterpret_cast<decltype(p_##_Name)>(C2PA_GETPROC(C2PA_Module, #_Name)); \
@@ -147,6 +153,9 @@ bool C2PA_Load()
     C2PA_SYM(c2pa_builder_with_definition)
     C2PA_SYM(c2pa_signer_from_info)
     C2PA_SYM(c2pa_builder_sign)
+    C2PA_SYM(c2pa_builder_set_intent)
+    C2PA_SYM(c2pa_builder_add_action)
+    C2PA_SYM(c2pa_builder_add_ingredient_from_stream)
 
     if (Error)
     {
@@ -188,6 +197,9 @@ void C2PA_Unload()
     p_c2pa_builder_with_definition=NULL;
     p_c2pa_signer_from_info=NULL;
     p_c2pa_builder_sign=NULL;
+    p_c2pa_builder_set_intent=NULL;
+    p_c2pa_builder_add_action=NULL;
+    p_c2pa_builder_add_ingredient_from_stream=NULL;
 }
 
 //---------------------------------------------------------------------------
@@ -376,6 +388,13 @@ static void C2PA_Error(Riff_Handler* Handler, Riff_Base::global* Global, const s
 {
     Handler->Errors<<Global->File_Name.To_UTF8()<<": "<<Message<<endl;
     Handler->PerFile_Error<<Message<<endl;
+}
+
+//---------------------------------------------------------------------------
+static void C2PA_Warning(Riff_Handler* Handler, Riff_Base::global* Global, const string& Message)
+{
+    Handler->Warnings<<Global->File_Name.To_UTF8()<<": "<<Message<<endl;
+    Handler->PerFile_Warning<<Message<<endl;
 }
 
 //---------------------------------------------------------------------------
@@ -674,52 +693,109 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
 }
 
 //---------------------------------------------------------------------------
-//Manifest definition provided by the user, completed with the fields not provided
-static bool C2PA_ManifestJson(const string& Source, const string& FileName, string& ManifestJson)
+static json_value_s* Json_Find(json_value_s* Value, const char* Name)
 {
-    //Parsing the manifest definition, only to check which optional top-level fields are already provided
-    json_value_s* ManifestRoot=json_parse(Source.data(), Source.size());
-    if (!ManifestRoot || ManifestRoot->type!=json_type_object)
-    {
-        if (ManifestRoot)
-            free(ManifestRoot);
-        return false;
-    }
-    json_object_s* ManifestObject=json_value_as_object(ManifestRoot);
-
-    bool HasClaimGeneratorInfo=false, HasTitle=false, HasFormat=false;
-    for (const json_object_element_s* Element=ManifestObject->start; Element; Element=Element->next)
-    {
-        string Name=(Element->name && Element->name->string)?Element->name->string:"";
-        if (Name=="claim_generator_info")
-            HasClaimGeneratorInfo=true;
-        else if (Name=="title")
-            HasTitle=true;
-        else if (Name=="format")
-            HasFormat=true;
-    }
-    bool ManifestWasEmpty=ManifestObject->length==0;
-    free(ManifestRoot);
-
-    //Defaulting fields not provided by the caller, inserted as text right after the manifest's opening brace
-    string Defaults;
-    if (!HasClaimGeneratorInfo)
-        Defaults+="\"claim_generator_info\":"+C2PA_DefaultClaimGeneratorInfo()+",";
-    if (!HasTitle)
-        Defaults+="\"title\":\""+Json_EscapeString(C2PA_BaseFileName(FileName))+"\",";
-    if (!HasFormat)
-        Defaults+="\"format\":\"audio/x-wav\",";
-
-    ManifestJson=Source;
-    if (!Defaults.empty())
-    {
-        if (ManifestWasEmpty)
-            Defaults.resize(Defaults.size()-1); //Removing the trailing comma, nothing follows in the object
-        ManifestJson.insert(ManifestJson.find('{')+1, Defaults);
-    }
-
-    return true;
+    json_object_s* Object=Value?json_value_as_object(Value):NULL;
+    if (Object)
+        for (json_object_element_s* Element=Object->start; Element; Element=Element->next)
+            if (Element->name && Element->name->string && !strcmp(Element->name->string, Name))
+                return Element->value;
+    return NULL;
 }
+
+//---------------------------------------------------------------------------
+static string Json_Text(json_value_s* Value)
+{
+    json_string_s* String=Value?json_value_as_string(Value):NULL;
+    return (String && String->string)?string(String->string, String->string_size):string();
+}
+
+//---------------------------------------------------------------------------
+static string Json_Write(const json_value_s* Value)
+{
+    string ToReturn;
+    size_t Size=0;
+    void* Buffer=json_write_minified(Value, &Size);
+    if (Buffer)
+    {
+        if (Size)
+            ToReturn.assign((const char*)Buffer, Size-1); //Size includes the terminating null character
+        free(Buffer);
+    }
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+//Manifest definition provided by the user, completed with the fields not provided
+struct C2PA_Definition
+{
+    string  Json;
+    bool    HasOrigin;          //The user already states how the content starts (created, opened, or parent ingredient)
+    bool    HasMetadataEdited;  //The user already describes the metadata edition
+
+    C2PA_Definition() : HasOrigin(false), HasMetadataEdited(false) {}
+
+    bool Parse(const string& Source, const string& FileName)
+    {
+        json_value_s* Root=json_parse(Source.data(), Source.size());
+        json_object_s* Object=Root?json_value_as_object(Root):NULL;
+        if (!Object)
+        {
+            free(Root);
+            return false;
+        }
+
+        json_value_s* Assertions=Json_Find(Root, "assertions");
+        json_array_s* Array=Assertions?json_value_as_array(Assertions):NULL;
+        if (Array)
+            for (json_array_element_s* Element=Array->start; Element; Element=Element->next)
+            {
+                if (Json_Text(Json_Find(Element->value, "label")).compare(0, 12, "c2pa.actions"))
+                    continue;
+                json_value_s* Actions=Json_Find(Json_Find(Element->value, "data"), "actions");
+                json_array_s* ActionsArray=Actions?json_value_as_array(Actions):NULL;
+                if (ActionsArray)
+                    for (json_array_element_s* Action=ActionsArray->start; Action; Action=Action->next)
+                    {
+                        string Name=Json_Text(Json_Find(Action->value, "action"));
+                        if (Name=="c2pa.created" || Name=="c2pa.opened")
+                            HasOrigin=true;
+                        if (Name=="c2pa.edited.metadata")
+                            HasMetadataEdited=true;
+                    }
+            }
+        json_value_s* Ingredients=Json_Find(Root, "ingredients");
+        json_array_s* IngredientsArray=Ingredients?json_value_as_array(Ingredients):NULL;
+        if (IngredientsArray)
+            for (json_array_element_s* Element=IngredientsArray->start; Element; Element=Element->next)
+                if (Json_Text(Json_Find(Element->value, "relationship"))=="parentOf")
+                    HasOrigin=true;
+
+        //Rewriting the object
+        for (json_object_element_s* Element=Object->start; Element; Element=Element->next)
+        {
+            Json+=Json.empty()?'{':',';
+            Json+='"'+Json_EscapeString(string(Element->name->string, Element->name->string_size))+"\":"+Json_Write(Element->value);
+        }
+        if (!Json_Find(Root, "claim_generator_info"))
+            Add("claim_generator_info", C2PA_DefaultClaimGeneratorInfo());
+        if (!Json_Find(Root, "title"))
+            Add("title", '"'+Json_EscapeString(C2PA_BaseFileName(FileName))+'"');
+        if (!Json_Find(Root, "format"))
+            Add("format", "\"audio/x-wav\"");
+        Json+='}';
+
+        free(Root);
+        return true;
+    }
+
+private:
+    void Add(const string& Name, const string& Value)
+    {
+        Json+=Json.empty()?'{':',';
+        Json+='"'+Name+"\":"+Value;
+    }
+};
 
 //---------------------------------------------------------------------------
 static C2paBuilder* C2PA_BuilderNew(C2paContext* Context, const string& Json)
@@ -801,7 +877,7 @@ C2PA_Signing::~C2PA_Signing()
 }
 
 //---------------------------------------------------------------------------
-bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global)
+bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, bool IsModified)
 {
     if (!C2PA_Available())
     {
@@ -823,39 +899,59 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global)
         return false;
     }
     bool IsRiff=C2PA_IsRiff(Source.F);
-    fclose(Source.F);
     if (!IsRiff && !Handler->RevertToRiff)
     {
+        fclose(Source.F);
         C2PA_Error(Handler, Global, "C2PA signing, RF64 and BW64 files are not supported by the C2PA library");
         return false;
     }
 
-    string ManifestJson;
-    if (!C2PA_ManifestJson(Handler->C2PA_SignManifestJson, Global->File_Name.To_UTF8(), ManifestJson))
+    C2PA_Definition Definition;
+    if (!Definition.Parse(Handler->C2PA_SignManifestJson, Global->File_Name.To_UTF8()))
     {
+        fclose(Source.F);
         C2PA_Error(Handler, Global, "C2PA signing, the signing manifest is not a valid JSON object");
         return false;
     }
+
+    //The existing manifest is kept as the history of the file, except if the user states something else
+    bool KeepHistory=Global->C2PA && !Definition.HasOrigin;
+    if (Global->C2PA && Definition.HasOrigin)
+        C2PA_Warning(Handler, Global, "C2PA signing, the history of the existing manifest is not kept because the signing manifest already declares the origin of the content");
 
     Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors_Default);
     if (Context)
         Signer=C2PA_SignerNew(Handler, Handler->C2PA_SignTA_URL);
     if (!Signer)
     {
+        fclose(Source.F);
         C2PA_Error(Handler, Global, "C2PA signing, unable to "+string(Context?"create the signer: ":"configure the C2PA library: ")+C2PA_LastError());
         return false;
     }
 
-    Builder=C2PA_BuilderNew(Context, ManifestJson);
-    if (!Builder)
+    Builder=C2PA_BuilderNew(Context, Definition.Json);
+    bool IsOk=Builder!=NULL;
+    if (IsOk && KeepHistory)
     {
-        C2PA_Error(Handler, Global, "C2PA signing, unable to configure the manifest builder, the file is not modified: "+C2PA_LastError());
+        C2paStream* Stream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&Source), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL);
+        string Ingredient="{\"relationship\":\"parentOf\",\"title\":\""+Json_EscapeString(C2PA_BaseFileName(Global->File_Name.To_UTF8()))+"\"}";
+        IsOk=Stream
+          && c2pa_builder_set_intent(Builder, Edit, Empty)==0
+          && c2pa_builder_add_ingredient_from_stream(Builder, Ingredient.c_str(), "audio/wav", Stream)==0
+          && (!IsModified || Definition.HasMetadataEdited || c2pa_builder_add_action(Builder, "{\"action\":\"c2pa.edited.metadata\"}")==0);
+        if (Stream)
+            c2pa_release_stream(Stream);
+    }
+    fclose(Source.F);
+    if (!IsOk)
+    {
+        C2PA_Error(Handler, Global, "C2PA signing, unable to "+string(KeepHistory?"keep the history of the existing manifest":"configure the manifest builder")+", the file is not modified: "+C2PA_LastError());
         return false;
     }
 
     if (!C2PA_SignTrial(Handler, Builder))
     {
-        C2PA_Error(Handler, Global, "C2PA signing failed, the file is not modified: "+C2PA_LastError());
+        C2PA_Error(Handler, Global, "C2PA signing failed, the file is not modified: "+C2PA_LastError()+(KeepHistory?" (if the existing manifest is damaged, it can be replaced by using a signing manifest with a c2pa.created or c2pa.opened action)":""));
         return false;
     }
 
