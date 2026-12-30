@@ -108,6 +108,28 @@ for format in RF64 BW64 ; do
     expect_trusted "revert/${format}" "${testfile}"
 done
 
+# permissions and symbolic links are kept, with the signature only and with a metadata change at the same time
+for option in "" --IART=other ; do
+    for mode in 640 600 ; do
+        testfile="${test}/permissions.wav"
+        rm -f "${testfile}" "${test}/link.wav"
+        cp "${original}" "${testfile}"
+        chmod ${mode} "${testfile}"
+        ln -s permissions.wav "${test}/link.wav"
+        expected="$(ls -l "${testfile}" | cut -c1-10)"
+        for name in permissions link ; do
+            expect_success "${name}/${mode}${option}" ${sign} ${option} "${test}/${name}.wav"
+            [ "$(ls -l "${testfile}" | cut -c1-10)" == "${expected}" ] || error "${test}/${name}/${mode}${option}" "permissions modified"
+            [ -L "${test}/link.wav" ] || error "${test}/${name}/${mode}${option}" "link replaced by a file"
+            expect_trusted "${name}/${mode}${option}" "${testfile}"
+        done
+        cp "${original}" "${testfile}" # keeps the permissions, only the link is signed
+        expect_success "target/${mode}${option}" ${sign} ${option} "${test}/link.wav"
+        expect_trusted "target/${mode}${option}" "${testfile}"
+    done
+done
+[ -z "$(find "${test}" -name '*.tmp')" ] || error "${test}/permissions" "temporary file not removed"
+
 # trust list: several files, alone or with user anchors, content not readable as certificates
 (
     set -e
