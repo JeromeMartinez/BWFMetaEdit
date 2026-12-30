@@ -1158,7 +1158,8 @@ bool Riff_Handler::Save()
     #ifdef MACSTORE
     if (Chunks->Global->Temp_Path.size() && Chunks->Global->Temp_Name.size() && File::Exists(Chunks->Global->Temp_Path+Chunks->Global->Temp_Name) && !File::Delete(Chunks->Global->Temp_Path+Chunks->Global->Temp_Name))
     #else
-    if (File::Exists(Chunks->Global->File_Name+__T(".tmp")) && !File::Delete(Chunks->Global->File_Name+__T(".tmp")))
+    Ztring Temp_FileName=File_RealName(Chunks->Global->File_Name)+__T(".tmp");
+    if (File::Exists(Temp_FileName) && !File::Delete(Temp_FileName))
     #endif
     {
         Errors<<Chunks->Global->File_Name.To_UTF8()<<": Old temporary file can't be deleted"<<endl;
@@ -1201,7 +1202,7 @@ bool Riff_Handler::Save()
             Chunks->Global->Temp_Path=__T("");
         }
         #else
-        File::Delete(Chunks->Global->File_Name+__T(".tmp"));
+        File::Delete(Temp_FileName);
         #endif
         CriticalSectionLocker(Chunks->Global->CS);
         File_IsCanceled=true;

@@ -649,7 +649,8 @@ void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
     }
 
     //Signing the just-written and closed file into a new temporary file
-    string TempFileName=FileName+".c2pasign.tmp";
+    Ztring RealName=File_RealName(Global->File_Name);
+    string TempFileName=RealName.To_UTF8()+".c2pasign.tmp";
     C2PA_FileStreamContext SourceContext;
     SourceContext.F=fopen(FileName.c_str(), "rb");
     C2PA_FileStreamContext DestContext;
@@ -668,6 +669,7 @@ void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
         c2pa_free(Context);
         return;
     }
+    File_CopyAttributes(RealName, Ztring().From_UTF8(TempFileName));
 
     C2paStream* SourceStream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&SourceContext), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL);
     C2paStream* DestStream=c2pa_create_stream(reinterpret_cast<StreamContext*>(&DestContext), C2PA_ReadCallback, C2PA_SeekCallback, C2PA_WriteCallback, C2PA_FlushCallback);
@@ -701,7 +703,7 @@ void C2PA_Sign(Riff_Handler* Handler, Riff_Base::global* Global)
     }
 
     //Replacing the original file with the signed one, mirroring Riff_Base::Write's temp-file rename
-    if (!File::Delete(Global->File_Name) || !File::Move(Ztring().From_UTF8(TempFileName), Global->File_Name))
+    if (!File::Delete(RealName) || !File::Move(Ztring().From_UTF8(TempFileName), RealName))
     {
         Handler->Errors<<FileName<<": C2PA signing, unable to replace the original file with the signed file"<<endl;
         Handler->PerFile_Error<<"C2PA signing, unable to replace the original file with the signed file"<<endl;

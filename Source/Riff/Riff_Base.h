@@ -25,6 +25,11 @@ using namespace std;
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
+//Replacement of a file by a temporary file
+Ztring File_RealName(const Ztring &Name); //Name of the file to replace, different from the provided name if it is a symbolic link
+void File_CopyAttributes(const Ztring &Source, const Ztring &Destination); //Permissions and owner, as far as permitted by the system
+
+//---------------------------------------------------------------------------
 const int64u RIFF_Size_Limit=0xFFFFFFFF; //Limit about when we implement ds64
 const int64u RIFF_WAVE_FLLR_DefaultSise=16*1024; //Default size of FLLR at the beginning of a file
 const vector<wchar_t> ISO_8859_2=

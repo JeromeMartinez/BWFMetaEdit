@@ -16,6 +16,13 @@
 #include <cstring>
 #include <iomanip>
 
+#if !defined(_WIN32)
+#include <climits>
+#include <cstdlib>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 #ifdef MACSTORE
 #include "Common/Mac_Helpers.h"
 #include "ZenLib/Dir.h"
@@ -39,6 +46,50 @@ static bool Write_Blocks (File &F, const int8u* Data, size_t Size)
         Size-=ToWrite;
     }
     return true;
+}
+
+//---------------------------------------------------------------------------
+Ztring File_RealName (const Ztring &Name)
+{
+    //Not with the macOS sandbox, access is granted only for the name provided by the user
+    #if !defined(_WIN32) && !defined(MACSTORE)
+    string Name_Local=Name.To_Local();
+    struct stat Info;
+    if (!lstat(Name_Local.c_str(), &Info) && S_ISLNK(Info.st_mode))
+    {
+        char* Real=realpath(Name_Local.c_str(), NULL);
+        if (Real)
+        {
+            Ztring ToReturn=Ztring().From_Local(Real);
+            free(Real);
+            if (File::Exists(ToReturn))
+                return ToReturn;
+        }
+    }
+    #endif
+
+    return Name;
+}
+
+//---------------------------------------------------------------------------
+void File_CopyAttributes (const Ztring &Source, const Ztring &Destination)
+{
+    #if defined(_WIN32)
+    (void)Source;
+    (void)Destination;
+    #else
+    struct stat Info;
+    if (stat(Source.To_Local().c_str(), &Info))
+        return;
+
+    //Changing the owner is usually permitted only for the administrator, changing the group only for a group of the user
+    string Destination_Local=Destination.To_Local();
+    if (chown(Destination_Local.c_str(), Info.st_uid, Info.st_gid) && chown(Destination_Local.c_str(), (uid_t)-1, Info.st_gid))
+    {
+        //The file keeps the default owner and group
+    }
+    chmod(Destination_Local.c_str(), Info.st_mode&(S_IRWXU|S_IRWXG|S_IRWXO));
+    #endif
 }
 
 //***************************************************************************
@@ -637,9 +688,15 @@ void Riff_Base::Write ()
 
             if (!Global->Out.Create(Global->Temp_Path+Global->Temp_Name, false))
             #else
-            if (!Global->Out.Create(Global->File_Name+__T(".tmp"), false))
+            Ztring RealName=File_RealName(Global->File_Name);
+            if (!Global->Out.Create(RealName+__T(".tmp"), false))
             #endif
                 throw exception_write("Can not create temporary file");
+            #ifdef MACSTORE
+            File_CopyAttributes(Global->File_Name, Global->Temp_Path+Global->Temp_Name);
+            #else
+            File_CopyAttributes(RealName, RealName+__T(".tmp"));
+            #endif
 
             //Begin
             if (Global->Out_Buffer_Begin.Data)
@@ -672,12 +729,16 @@ void Riff_Base::Write ()
             Global->Out.Close();
 
             //Renaming files
+            #ifdef MACSTORE
             if (!File::Delete(Global->File_Name))
+            #else
+            if (!File::Delete(RealName))
+            #endif
                 throw exception_write("Original file can't be deleted");
             #ifdef MACSTORE
             if (!File::Move(Global->Temp_Path+Global->Temp_Name, Global->File_Name))
             #else
-            if (!File::Move(Global->File_Name+__T(".tmp"), Global->File_Name))
+            if (!File::Move(RealName+__T(".tmp"), RealName))
             #endif
                 throw exception_write("Temporary file can't be renamed");
 
@@ -818,9 +879,12 @@ void Riff_Base::Write_Internal (const int8u* Temp, size_t Temp_Offset)
                 Global->Temp_Path=makeTemporaryDirectoryForFile(Global->File_Name);
                 if (!Global->Out.Create(Global->Temp_Path+Global->Temp_Name))
                     throw exception_write(Ztring(Global->Temp_Path+Global->Temp_Name).To_UTF8()+": temporary file can not be created");
+                File_CopyAttributes(Global->File_Name, Global->Temp_Path+Global->Temp_Name);
                 #else
-                if (!Global->Out.Create(Global->File_Name+__T(".tmp")))
+                Ztring RealName=File_RealName(Global->File_Name);
+                if (!Global->Out.Create(RealName+__T(".tmp")))
                     throw exception_write(Global->File_Name.To_UTF8()+": temporary file can not be created");
+                File_CopyAttributes(RealName, RealName+__T(".tmp"));
                 #endif
             }
             if (!Write_Blocks(Global->Out, Temp, Temp_Offset))
