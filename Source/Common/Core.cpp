@@ -22,6 +22,7 @@
 #include "ZenLib/OS_Utils.h"
 #include "Common/Common_About.h"
 #include "Riff/Riff_Handler.h"
+#include <iostream>
 #include <sstream>
 #include <ctime>
 #include <algorithm>
@@ -407,7 +408,34 @@ float Core::Menu_File_Open_Files_Finish_Middle ()
             }
 
             //Reading
-            if (!Handler->second.Riff->Open(Handler->first))
+            bool MD5_Progress=Out_Log_cout && VerifyMD5; //Verification may be long, information about each file is displayed immediately
+            if (MD5_Progress)
+                std::cerr<<"["<<Menu_File_Open_Files_File_Pos+1<<"/"<<Menu_File_Open_Files_File_Total<<"] "<<Handler->first<<": MD5 verification..."<<std::endl;
+            bool Open_Result=Handler->second.Riff->Open(Handler->first);
+            if (MD5_Progress && Handler->second.Riff->IsValid_Get())
+            {
+                string MD5Stored=Handler->second.Riff->Get("MD5Stored");
+                string MD5Generated=Handler->second.Riff->Get("MD5Generated");
+                bool Failed=Handler->second.Riff->Errors.str().find("MD5, failed verification")!=string::npos;
+                string Result;
+                if (Failed)
+                    Result="failed verification";
+                else if (Handler->second.Riff->Information.str().find("MD5, verified")!=string::npos)
+                    Result="verified";
+                else
+                {
+                    Result="no existing MD5 chunk";
+                    MD5Stored.clear(); //May be filled by --MD5-Embed
+                }
+                if (Failed && MD5Stored==MD5Generated)
+                    MD5Stored="(replaced by the calculated value)"; //--MD5-Embed-Overwrite
+                std::cerr<<"    Stored:     "<<(MD5Stored.empty()?string("(none)"):MD5Stored)<<std::endl;
+                std::cerr<<"    Calculated: "<<(MD5Generated.empty()?string("(none)"):MD5Generated)<<std::endl;
+                std::cerr<<"    Result:     "<<Result<<std::endl;
+            }
+            else if (MD5_Progress)
+                std::cerr<<"    Result:     not verified, file is not valid"<<std::endl;
+            if (!Open_Result)
             {
                 StdAll(Handler);
                 if ((FileNotValid_Skip && !Handler->second.Riff->IsValid_Get()) ||(!Errors_Continue && Text_stderr_Updated))
