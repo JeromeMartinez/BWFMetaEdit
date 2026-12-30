@@ -281,6 +281,31 @@ static intptr_t C2PA_FlushCallback(StreamContext* Context)
 //***************************************************************************
 
 //---------------------------------------------------------------------------
+static string C2PA_LastError()
+{
+    string ToReturn;
+    char* Error=c2pa_error();
+    if (Error)
+    {
+        ToReturn=Error;
+        c2pa_free(Error);
+    }
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+//Verification was requested but there is no result from the library, this must not be seen as a success
+static void C2PA_ValidateError(Riff_Handler* Handler, Riff_Base::global* Global, const string& Message)
+{
+    if (!Global->VerifyC2PA)
+        return;
+
+    Global->C2PA->validationErrors.push_back(Message);
+    Handler->Errors<<Global->File_Name.To_UTF8()<<": C2PA validation failure, "<<Message<<endl;
+    Handler->PerFile_Error<<"C2PA validation failure, "<<Message<<endl;
+}
+
+//---------------------------------------------------------------------------
 static string Json_EscapeString(const string& Value)
 {
     string Result;
@@ -370,6 +395,30 @@ static void C2PA_ParseStatusArray(json_array_s* StatusArray, vector<string>& Mes
 }
 
 //---------------------------------------------------------------------------
+//Failures about the previous manifests
+static void C2PA_ParseIngredientDeltas(json_array_s* Deltas, vector<string>& Messages)
+{
+    if (!Deltas)
+        return;
+
+    for (const json_array_element_s* Delta=Deltas->start; Delta; Delta=Delta->next)
+    {
+        json_object_s* DeltaObject=json_value_as_object(Delta->value);
+        for (const json_object_element_s* DeltaElement=DeltaObject?DeltaObject->start:NULL; DeltaElement; DeltaElement=DeltaElement->next)
+        {
+            string DeltaElementName=string((DeltaElement->name && DeltaElement->name->string) ? DeltaElement->name->string : "");
+            json_object_s* Statuses=DeltaElementName=="validationDeltas"?json_value_as_object(DeltaElement->value):NULL;
+            for (const json_object_element_s* StatusElement=Statuses?Statuses->start:NULL; StatusElement; StatusElement=StatusElement->next)
+            {
+                string StatusElementName=string((StatusElement->name && StatusElement->name->string) ? StatusElement->name->string : "");
+                if (StatusElementName=="failure")
+                    C2PA_ParseStatusArray(json_value_as_array(StatusElement->value), Messages);
+            }
+        }
+    }
+}
+
+//---------------------------------------------------------------------------
 static string C2PA_TrustAnchors()
 {
     string ToReturn;
@@ -419,14 +468,23 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
     if (FileName.empty())
         return;
 
+    Global->C2PA->valid=false;
+    Global->C2PA->signatureValid=false;
+    Global->C2PA->validationErrors.clear();
+    Global->C2PA->validationWarnings.clear();
+
     C2PA_FileStreamContext FileContext;
     FileContext.F=fopen(FileName.c_str(), "rb");
     if (!FileContext.F)
+    {
+        C2PA_ValidateError(Handler, Global, "unable to open the file");
         return;
+    }
 
     C2paContext* Context=C2PA_ContextNew(Handler->C2PA_UserAnchors, C2PA_TrustAnchors());
     if (!Context)
     {
+        C2PA_ValidateError(Handler, Global, "unable to configure the C2PA library: "+C2PA_LastError());
         fclose(FileContext.F);
         return;
     }
@@ -470,9 +528,6 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
             json_value_s* ParsedJson=json_parse(DetailedJson, strlen(DetailedJson));
             if (ParsedJson)
             {
-                Global->C2PA->validationErrors.clear();
-                Global->C2PA->validationWarnings.clear();
-
                 bool HasSuccess=false;
                 bool HasSignatureStatus=false;
                 bool HasSignatureValidated=false;
@@ -507,6 +562,8 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
                                 for (const json_object_element_s* ValidationElement=ValidationResults->start; ValidationElement; ValidationElement=ValidationElement->next)
                                 {
                                     string ValidationElementName=string((ValidationElement->name && ValidationElement->name->string) ? ValidationElement->name->string : "");
+                                    if (ValidationElementName=="ingredientDeltas")
+                                        C2PA_ParseIngredientDeltas(json_value_as_array(ValidationElement->value), Global->C2PA->validationErrors);
                                     if (ValidationElementName!="activeManifest")
                                         continue;
 
@@ -550,9 +607,13 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
 
             c2pa_free(DetailedJson);
         }
+        if (!Global->C2PA->valid && Global->C2PA->validationErrors.empty())
+            C2PA_ValidateError(Handler, Global, "the reason is not provided by the C2PA library");
 
         c2pa_free(Reader);
     }
+    else
+        C2PA_ValidateError(Handler, Global, "unable to read the manifest: "+C2PA_LastError());
 
     c2pa_free(Context);
     fclose(FileContext.F);
