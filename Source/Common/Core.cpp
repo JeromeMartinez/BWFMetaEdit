@@ -1615,6 +1615,16 @@ bool Core::IsModified_Get (const string &FileName)
 }
 
 //---------------------------------------------------------------------------
+vector<string> Core::FileNames_Get ()
+{
+    vector<string> ToReturn;
+    for (handlers::iterator Handler=Handlers.begin(); Handler!=Handlers.end(); ++Handler)
+        if (Handler->second.Riff)
+            ToReturn.push_back(Handler->first);
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
 bool Core::IsReadOnly_Get (const string &FileName)
 {
     handlers::iterator Handler=Handlers.find(FileName);

@@ -101,6 +101,7 @@ public:
     bool                                IsValid_Get                     (const string &FileName);
     bool                                IsModified_Get                  (const string &FileName);
     bool                                IsReadOnly_Get                  (const string &FileName);
+    vector<string>                      FileNames_Get                   (); //Open files
 
     //Actions
     const string                       &Technical_Get                   ();

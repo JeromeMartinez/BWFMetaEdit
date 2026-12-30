@@ -37,6 +37,9 @@ public:
     //Constructor/Destructor
     GUI_Main_xxxx_C2PADialog(Core* C, const std::string &FileName_, QWidget* parent=NULL, bool Writable=false);
 
+    //Stages a signing manifest for all open files which can be signed, returns the count of files
+    static int Create_ForAllFiles   (Core* C, QWidget* parent);
+
 private Q_SLOTS:
     //Actions
     void OnMenu_Export              ();
@@ -63,6 +66,7 @@ private:
     QLabel*             PendingBanner;
 
     //Helpers
+    static bool Create_Form            (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, std::string &SignManifest_New, std::string &SignManifest_KeepHistory);
     QWidget* Build_Summary             ();
     QLabel*  Build_StatusBanner        ();
     QWidget* Build_Manifest            (json_value_s* ManifestValue, int Index, int Count);

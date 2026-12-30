@@ -25,6 +25,9 @@
 #include "GUI/Qt/GUI_Main_Output_Log.h"
 #include "GUI/Qt/GUI_Main_Output_Trace.h"
 #include "GUI/Qt/GUI_Preferences.h"
+#if defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
+    #include "Riff/Riff_C2PA_Helpers.h"
+#endif // defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
 #include <QEvent>
 #include <QMimeData>
 #include <QUrl>
@@ -480,6 +483,13 @@ void GUI_Main::Menu_Update()
     Menu_File_Close_All->setVisible(C->Menu_File_Close_All_ShouldBeDisplayed());
     Menu_File_Close_All->setEnabled(C->Menu_File_Close_All_ShouldBeEnabled());
     Menu_File_Save_All->setEnabled(C->Files_Modified_NotWritten_Count?true:false);
+    #if defined(ENABLE_C2PA)
+    bool C2PA_IsAvailable=true;
+    #if defined(C2PA_DYNAMIC_LOADING)
+    C2PA_IsAvailable=C2PA_Available();
+    #endif // defined(C2PA_DYNAMIC_LOADING)
+    Menu_File_C2PA_SignAll->setEnabled(C2PA_IsAvailable && !C->FileNames_Get().empty());
+    #endif // defined(ENABLE_C2PA)
 
     //Options_ResetFieldSizes
     switch (View_Current)

@@ -86,6 +86,9 @@ private:
     QAction*        Menu_File_Close_All;
     QAction*        Menu_File_Save_Files;
     QAction*        Menu_File_Save_All;
+    #if defined(ENABLE_C2PA)
+    QAction*        Menu_File_C2PA_SignAll;
+    #endif // defined(ENABLE_C2PA)
     QAction*        Menu_File_Undo;
     QAction*        Menu_File_Quit;
     QMenu*          Menu_View;
@@ -135,6 +138,9 @@ public Q_SLOTS:
     void OnMenu_File_Save_File                      (const QString& FileName);
     void OnMenu_File_Save_Files                     ();
     void OnMenu_File_Save_All                       ();
+    #if defined(ENABLE_C2PA)
+    void OnMenu_File_C2PA_SignAll                   ();
+    #endif // defined(ENABLE_C2PA)
     void OnMenu_File_Undo                           ();
     void OnMenu_View_Technical_Table                (bool);
     void OnMenu_View_Technical_Text                 (bool);

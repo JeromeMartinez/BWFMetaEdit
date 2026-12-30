@@ -280,6 +280,53 @@ void GUI_Main_xxxx_C2PADialog::OnMenu_Import ()
 //---------------------------------------------------------------------------
 void GUI_Main_xxxx_C2PADialog::OnMenu_Create ()
 {
+    QString Title=QFileInfo(QString::fromUtf8(FileName.c_str())).fileName();
+    string SignManifest_New, SignManifest_KeepHistory;
+    if (!Create_Form(this, &Title, 1, Status=="No"?0:1, SignManifest_New, SignManifest_KeepHistory))
+        return;
+
+    C->Set(FileName, "C2PASignManifest", SignManifest_KeepHistory.empty()?SignManifest_New:SignManifest_KeepHistory);
+    SignManifestPath.clear();
+    Update_PendingBanner();
+}
+
+//---------------------------------------------------------------------------
+int GUI_Main_xxxx_C2PADialog::Create_ForAllFiles (Core* C, QWidget* parent)
+{
+    //Files which can be signed
+    vector<string> FileNames=C->FileNames_Get();
+    vector<string> Files_New, Files_Signed;
+    for (size_t Pos=0; Pos<FileNames.size(); Pos++)
+    {
+        if (!C->IsValid_Get(FileNames[Pos]) || C->IsReadOnly_Get(FileNames[Pos]))
+            continue;
+        if (C->Get(FileNames[Pos], "C2PA")=="No")
+            Files_New.push_back(FileNames[Pos]);
+        else if (!C->C2PA_Reject)
+            Files_Signed.push_back(FileNames[Pos]);
+    }
+    size_t Count=Files_New.size()+Files_Signed.size();
+    if (!Count)
+    {
+        QMessageBox::information(parent, tr("Sign all open files"), tr("There is no open file which can be signed."));
+        return 0;
+    }
+
+    string SignManifest_New, SignManifest_KeepHistory;
+    if (!Create_Form(parent, NULL, Count, Files_Signed.size(), SignManifest_New, SignManifest_KeepHistory))
+        return 0;
+
+    for (size_t Pos=0; Pos<Files_New.size(); Pos++)
+        C->Set(Files_New[Pos], "C2PASignManifest", SignManifest_New);
+    for (size_t Pos=0; Pos<Files_Signed.size(); Pos++)
+        C->Set(Files_Signed[Pos], "C2PASignManifest", SignManifest_KeepHistory.empty()?SignManifest_New:SignManifest_KeepHistory);
+
+    return (int)Count;
+}
+
+//---------------------------------------------------------------------------
+bool GUI_Main_xxxx_C2PADialog::Create_Form (QWidget* parent, const QString* DefaultTitle, size_t Count, size_t Count_Signed, string &SignManifest_New, string &SignManifest_KeepHistory)
+{
     //Digital source types (IPTC NewsCodes) relevant for audio
     static const struct
     {
@@ -297,42 +344,46 @@ void GUI_Main_xxxx_C2PADialog::OnMenu_Create ()
         {"trainedAlgorithmicMedia",              QT_TR_NOOP("Created with generative AI")},
     };
 
-    QDialog Form(this);
+    QDialog Form(parent);
     Form.setWindowFlags(Form.windowFlags()&(~Qt::WindowContextHelpButtonHint));
-    Form.setWindowTitle(tr("Create C2PA signing manifest"));
+    Form.setWindowTitle(DefaultTitle?tr("Create C2PA signing manifest"):tr("Sign all open files"));
 
-    QLineEdit* Title=new QLineEdit(QFileInfo(QString::fromUtf8(FileName.c_str())).fileName());
+    //With several files, the title of each manifest is the file name
+    QLineEdit* Title=DefaultTitle?new QLineEdit(*DefaultTitle):NULL;
     QLineEdit* Description=new QLineEdit();
     Description->setPlaceholderText(tr("Optional"));
 
     //There is no default source type: this is a signed statement about the content, the user must make it
+    bool OriginRequired=Count_Signed<Count;
     QComboBox* SourceType=new QComboBox();
-    SourceType->addItem(tr("Select..."), QString());
+    SourceType->addItem(OriginRequired?tr("Select..."):tr("As stated in the existing manifest"), QString());
     for (size_t Pos=0; Pos<sizeof(SourceTypes)/sizeof(*SourceTypes); Pos++)
         SourceType->addItem(tr(SourceTypes[Pos].Text), QString::fromLatin1(SourceTypes[Pos].Code));
+
+    QCheckBox* KeepHistory=NULL;
+    if (Count_Signed)
+    {
+        KeepHistory=new QCheckBox(DefaultTitle?tr("Keep the existing manifest as the history of the file"):tr("Keep the existing manifests as the history of the files (%1 of %2)").arg(Count_Signed).arg(Count));
+        KeepHistory->setChecked(true);
+    }
 
     QDialogButtonBox* Buttons=new QDialogButtonBox(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
     QPushButton* Ok=Buttons->button(QDialogButtonBox::Ok);
 
-    QCheckBox* KeepHistory=NULL;
-    if (Status!="No")
-    {
-        KeepHistory=new QCheckBox(tr("Keep the existing manifest as the history of the file"));
-        KeepHistory->setChecked(true);
-    }
     QLabel* Warning=new QLabel(tr("The history from the existing C2PA manifest will be lost."));
     Warning->setWordWrap(true);
     Warning->setStyleSheet("color: "+GUI_Colors::Warning()+"; font-weight: bold;");
 
     auto Update=[=]()
     {
-        //The origin is not used if the history is kept, because it is already in the history
+        //The origin is not used if the history of all files is kept, because it is already in the history
         bool Keep=KeepHistory && KeepHistory->isChecked();
-        SourceType->setItemText(0, Keep?tr("As stated in the existing manifest"):tr("Select..."));
-        SourceType->setEnabled(!Keep);
-        Description->setEnabled(!Keep);
+        bool IsUsed=OriginRequired || !Keep;
+        SourceType->setItemText(0, IsUsed?tr("Select..."):tr("As stated in the existing manifest"));
+        SourceType->setEnabled(IsUsed);
+        Description->setEnabled(IsUsed);
         Warning->setVisible(KeepHistory && !Keep);
-        Ok->setEnabled(Keep || SourceType->currentIndex()>0);
+        Ok->setEnabled(!IsUsed || SourceType->currentIndex()>0);
     };
     connect(SourceType, static_cast<void (QComboBox::*)(int)>(&QComboBox::currentIndexChanged), &Form, [Update](int) {Update();});
     if (KeepHistory)
@@ -341,11 +392,18 @@ void GUI_Main_xxxx_C2PADialog::OnMenu_Create ()
     connect(Buttons, SIGNAL(rejected()), &Form, SLOT(reject()));
 
     QFormLayout* Fields=new QFormLayout();
-    Fields->addRow(tr("Title:"), Title);
+    if (Title)
+        Fields->addRow(tr("Title:"), Title);
     Fields->addRow(tr("Origin of the content:"), SourceType);
     Fields->addRow(tr("Description:"), Description);
 
     QVBoxLayout* L=new QVBoxLayout(&Form);
+    if (!DefaultTitle)
+    {
+        QLabel* Info=new QLabel(tr("%1 file(s) will be signed at the next save. The origin and the description are the same for all files without history.").arg(Count));
+        Info->setWordWrap(true);
+        L->addWidget(Info);
+    }
     L->addLayout(Fields);
     if (KeepHistory)
         L->addWidget(KeepHistory);
@@ -354,12 +412,15 @@ void GUI_Main_xxxx_C2PADialog::OnMenu_Create ()
     Update();
 
     if (Form.exec()!=QDialog::Accepted)
-        return;
+        return false;
 
     QJsonObject SignManifest;
-    if (!Title->text().trimmed().isEmpty())
+    if (Title && !Title->text().trimmed().isEmpty())
         SignManifest["title"]=Title->text().trimmed();
-    if (!KeepHistory || !KeepHistory->isChecked())
+    if (KeepHistory && KeepHistory->isChecked())
+        SignManifest_KeepHistory=QJsonDocument(SignManifest).toJson(QJsonDocument::Compact).toStdString();
+
+    if (SourceType->currentIndex()>0)
     {
         QJsonObject Action;
         Action["action"]="c2pa.created";
@@ -372,11 +433,10 @@ void GUI_Main_xxxx_C2PADialog::OnMenu_Create ()
         Assertion["label"]="c2pa.actions";
         Assertion["data"]=Data;
         SignManifest["assertions"]=QJsonArray()<<Assertion;
+        SignManifest_New=QJsonDocument(SignManifest).toJson(QJsonDocument::Compact).toStdString();
     }
 
-    C->Set(FileName, "C2PASignManifest", QJsonDocument(SignManifest).toJson(QJsonDocument::Compact).toStdString());
-    SignManifestPath.clear();
-    Update_PendingBanner();
+    return true;
 }
 
 //---------------------------------------------------------------------------

@@ -16,6 +16,7 @@
 #include <QFileDialog>
 #include <QDesktopServices>
 #include <QMessageBox>
+#include <QStatusBar>
 #include <QProgressDialog>
 #include <QApplication>
 #include <QListWidget>
@@ -26,6 +27,9 @@
 #include "GUI/Qt/GUI_Help.h"
 #include "GUI/Qt/GUI_About.h"
 #include "ZenLib/ZtringList.h"
+#if defined(ENABLE_C2PA)
+    #include "GUI/Qt/GUI_Main_xxxx_C2PADialog.h"
+#endif // defined(ENABLE_C2PA)
 #if defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
     #include "Riff/Riff_C2PA_Helpers.h"
 #endif // defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
@@ -64,6 +68,13 @@ void GUI_Main::Menu_Create()
     Menu_File_Save_All->setEnabled(false);
     connect(Menu_File_Save_All, SIGNAL(triggered()), this, SLOT(OnMenu_File_Save_All()));
 
+    #if defined(ENABLE_C2PA)
+    Menu_File_C2PA_SignAll = new QAction(tr("Sign all open files with C2PA..."), this);
+    Menu_File_C2PA_SignAll->setEnabled(false);
+    Menu_File_C2PA_SignAll->setStatusTip(tr("Prepare the C2PA signature of all open files, applied when files are saved"));
+    connect(Menu_File_C2PA_SignAll, SIGNAL(triggered()), this, SLOT(OnMenu_File_C2PA_SignAll()));
+    #endif // defined(ENABLE_C2PA)
+
     Menu_File_Undo = new QAction(tr("Undo last save operations..."), this);
     connect(Menu_File_Undo, SIGNAL(triggered()), this, SLOT(OnMenu_File_Undo()));
 
@@ -78,6 +89,9 @@ void GUI_Main::Menu_Create()
     Menu_File->addAction(Menu_File_Close_Files);
     Menu_File->addAction(Menu_File_Close_All);
     Menu_File->addSeparator();
+    #if defined(ENABLE_C2PA)
+    Menu_File->addAction(Menu_File_C2PA_SignAll);
+    #endif // defined(ENABLE_C2PA)
     Menu_File->addAction(Menu_File_Save_All);
     Menu_File->addSeparator();
     Menu_File->addAction(Menu_File_Undo);
@@ -589,6 +603,27 @@ void GUI_Main::OnMenu_File_Save_All()
     C->Menu_File_Save_Start();
     C->Menu_File_Save_Middle_Threaded();
 }
+
+#if defined(ENABLE_C2PA)
+//---------------------------------------------------------------------------
+void GUI_Main::OnMenu_File_C2PA_SignAll()
+{
+    if (C->C2PA_SignCertificate.empty() || C->C2PA_SignPrivateKey.empty())
+    {
+        QMessageBox::information(this, tr("Sign all open files"), tr("Configure a signing certificate and private key in Preferences → C2PA first."));
+        return;
+    }
+
+    int Count=GUI_Main_xxxx_C2PADialog::Create_ForAllFiles(C, this);
+    if (!Count)
+        return;
+
+    //Showing
+    statusBar()->showMessage(tr("%1 file(s) will be signed at the next save").arg(Count), 5000);
+    Menu_Update();
+    View_Refresh();
+}
+#endif // defined(ENABLE_C2PA)
 
 //---------------------------------------------------------------------------
 void GUI_Main::OnMenu_File_Undo()
