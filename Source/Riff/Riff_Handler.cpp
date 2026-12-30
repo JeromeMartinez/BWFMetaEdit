@@ -1915,16 +1915,59 @@ bool Riff_Handler::Remove_Chunk_Internal(const string &Field)
         return true;
     }
 
+    //Special case: padding chunks, they are not kept during parsing and a new one is created if the size decreases
+    if (Field.size()==4)
+    {
+        int32u Name=Ztring().From_UTF8(Field).To_CC4();
+        switch (Name)
+        {
+            case Elements::WAVE_filr :
+            case Elements::WAVE_FILR :
+            case Elements::WAVE_fllr :
+            case Elements::WAVE_FLLR :
+            case Elements::WAVE_junk :
+            case Elements::WAVE_JUNK :
+            case Elements::WAVE_junq :
+            case Elements::WAVE_JUNQ :
+            case Elements::WAVE_pad_ :
+            case Elements::WAVE_PAD_ :
+                                        Chunks->Global->Padding_Reject=true;
+                                        if (!Chunks->Subs.empty() && find(Chunks->Global->Padding_Chunks.begin(), Chunks->Global->Padding_Chunks.end(), Name)!=Chunks->Global->Padding_Chunks.end())
+                                        {
+                                            Chunks->Chunk.Content.IsModified=true;
+                                            Chunks->Chunk.Content.Size_IsModified=true;
+                                            Chunks->Subs[0]->Chunk.Content.IsModified=true;
+                                            Chunks->Subs[0]->Chunk.Content.Size_IsModified=true;
+                                        }
+                                        break;
+            default                  :  ;
+        }
+    }
+
     vector<int32u> CC4;
     bool ToReturn=Remove_Chunk_Helper(Chunks, "WAVE/" + Field, CC4);
+
+    //Nothing to do if the chunk is not present (a call to Modify() would insert its parent)
+    Riff_Base* Parent=Chunks;
+    for (size_t Pos=0; Pos<CC4.size(); Pos++)
+    {
+        size_t Subs_Pos=Parent->Subs_Pos_Get(CC4[Pos]);
+        if (Subs_Pos==(size_t)-1)
+            return ToReturn;
+        Parent=Parent->Subs[Subs_Pos];
+    }
+
     Chunks->Modify(CC4.size()>0?CC4[0]:0x00000000, CC4.size()>1?CC4[1]:0x00000000, CC4.size()>2?CC4[2]:0x00000000);
 
-    //Read only chunks with parsed content
-    if (ToReturn && CC4.size()==2 && CC4[1]==Elements::WAVE_chna)
-    {
-        delete Chunks->Global->chna;
-        Chunks->Global->chna=NULL;
-    }
+    //Parsed content must also be removed, else the chunk may be created again when saving
+    if (ToReturn && CC4.size()==2)
+        switch (CC4[1])
+        {
+            case Elements::WAVE_bext : delete Chunks->Global->bext; Chunks->Global->bext=NULL; break;
+            case Elements::WAVE_chna : delete Chunks->Global->chna; Chunks->Global->chna=NULL; break;
+            case Elements::WAVE_INFO : delete Chunks->Global->INFO; Chunks->Global->INFO=NULL; break;
+            default                  : ;
+        }
 
     return ToReturn;
 }

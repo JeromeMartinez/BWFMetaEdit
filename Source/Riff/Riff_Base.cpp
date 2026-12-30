@@ -854,7 +854,7 @@ int64u Riff_Base::Block_Size_Get ()
     {
         if (Pos+1<Subs.size() && Subs[Pos]->Chunk.Header.Name==Elements::WAVE_FLLR && Subs[Pos+1]->Chunk.Header.Name==Elements::WAVE_data)
             Subs.erase(Subs.begin()+Pos);
-        if (Pos>0 && Chunk.Header.Name==Elements::WAVE && Subs[Pos]->Chunk.Header.Name==Elements::WAVE_data && Subs[Pos-1]->Chunk.Header.Name!=Elements::WAVE_FLLR)
+        if (Pos>0 && Chunk.Header.Name==Elements::WAVE && Subs[Pos]->Chunk.Header.Name==Elements::WAVE_data && Subs[Pos-1]->Chunk.Header.Name!=Elements::WAVE_FLLR && !Global->Padding_Reject)
         {
             //Padding if we can
             if (12+Size+8+8<=Global->data->File_Offset || Size>Global->data->File_Offset)
@@ -879,7 +879,7 @@ int64u Riff_Base::Block_Size_Get ()
                     break;
             }
         }
-        if (Chunk.Header.Name==Elements::WAVE && Pos+1==Subs.size() && Subs[Pos]->Chunk.Header.Name!=Elements::WAVE_FLLR)
+        if (Chunk.Header.Name==Elements::WAVE && Pos+1==Subs.size() && Subs[Pos]->Chunk.Header.Name!=Elements::WAVE_FLLR && !Global->Padding_Reject)
         {
             //Padding if we can
             if (Size+Subs[Pos]->Block_Size_Get()<Global->WAVE->Size_Original)

@@ -36,6 +36,25 @@ if [ "$(xxd -c 64 -u -p -l 64 -s 48 ${test}/${testfile})" != "$(printf %064s | x
     error "${test}/verify" "gap deleted in rf64 element"
 fi
 
+# removal of a padding chunk, file created by the removal of a chunk
+ffmpeg -nostdin -y -f lavfi -i anoisesrc=duration=2 -bitexact ${test}/${testfile} >/dev/null 2>&1 || fatal "internal" "ffmpeg command failed"
+size="$(wc -c < "${test}/${testfile}")"
+run_bwfmetaedit --Description="description_string" "${test}/${testfile}"
+run_bwfmetaedit --remove-chunks=bext "${test}/${testfile}"
+if [ "$(grep -c FLLR "${test}/${testfile}")" -eq "0" ] ; then
+    error "${test}/remove" "no padding chunk after the removal of a chunk"
+fi
+
+run_bwfmetaedit --remove-chunks=FLLR "${test}/${testfile}"
+check_success
+if [ "${?}" -ne 0 ] ; then
+    error "${test}/remove" "command failed"
+fi
+
+if [ "$(grep -c FLLR "${test}/${testfile}")" -ne "0" ] || [ "$(wc -c < "${test}/${testfile}")" -gt "${size}" ] ; then
+    error "${test}/remove" "padding chunk was not removed"
+fi
+
 rm -fr "${test}"
 
 exit ${status}

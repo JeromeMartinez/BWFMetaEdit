@@ -475,6 +475,8 @@ public:
         bool                Out_Buffer_File_IsModified;
         bool                IsRF64;
         bool                IsBW64;
+        bool                Padding_Reject; //Removal of the padding chunks is requested, no new one is created
+        std::vector<int32u> Padding_Chunks; //Names of the padding chunks found in the file, they are not kept during parsing
         bool                DataSize_IsMax; //The 32-bit size of the data chunk in the file is 0xFFFFFFFF (size is in ds64)
         bool                Trace_UseDec;
         bool                Read_Only;
@@ -524,6 +526,7 @@ public:
             Out_Buffer_File_IsModified=false;
             IsRF64=false;
             IsBW64=false;
+            Padding_Reject=false;
             DataSize_IsMax=false;
             Trace_UseDec=false;
             Read_Only=false;

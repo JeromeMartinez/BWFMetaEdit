@@ -64,6 +64,7 @@ void Riff_WAVE::Read_Internal ()
             case Elements::WAVE_pad_ :
             case Elements::WAVE_PAD_ :
                                         //Removing padding chunks;
+                                        Global->Padding_Chunks.push_back(Subs[Pos]->Header_Name_Get());
                                         Subs.erase(Subs.begin()+Pos); //Removing the chunk
                                         Pos--;
                                         break;
