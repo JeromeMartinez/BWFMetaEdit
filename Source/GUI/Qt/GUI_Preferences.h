@@ -84,6 +84,7 @@ enum option_c2pa
     Option_C2PA_Reject,
     #if defined(ENABLE_C2PA)
     Option_C2PA_Verify,
+    Option_C2PA_SignMetadata,
     #endif // defined(ENABLE_C2PA)
     Option_C2PA_Max
 };

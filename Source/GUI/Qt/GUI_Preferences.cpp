@@ -203,6 +203,7 @@ options Groups[Group_Max]=
             {"File_C2PA_Reject", "Prevent invalidation of the C2PA signature if present", Type_CheckBox, false},
             #if defined(ENABLE_C2PA)
             {"File_C2PA_Verify", "Verify C2PA signature if present", Type_CheckBox, false},
+            {"File_C2PA_SignMetadata", "Add bext and INFO fields to the signed C2PA manifest", Type_CheckBox, false},
             #endif // defined(ENABLE_C2PA)
         },
         true,
@@ -1426,6 +1427,8 @@ void GUI_Preferences::Create()
         QString Tip=tr("C2PA support is not available, please install the plugin.");
         CheckBoxes[Group_C2PA*options::MaxCount+Option_C2PA_Verify]->setEnabled(false);
         CheckBoxes[Group_C2PA*options::MaxCount+Option_C2PA_Verify]->setToolTip(Tip);
+        CheckBoxes[Group_C2PA*options::MaxCount+Option_C2PA_SignMetadata]->setEnabled(false);
+        CheckBoxes[Group_C2PA*options::MaxCount+Option_C2PA_SignMetadata]->setToolTip(Tip);
         C2PA_SignCredentials->setEnabled(false);
         C2PA_SignCredentials->setToolTip(Tip);
         //Also set directly on the children: a disabled child under the cursor does not necessarily forward to the group box's own tooltip

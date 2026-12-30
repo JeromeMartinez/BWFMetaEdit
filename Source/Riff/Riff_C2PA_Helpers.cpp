@@ -726,7 +726,7 @@ static string Json_Write(const json_value_s* Value)
 }
 
 //---------------------------------------------------------------------------
-//Manifest definition provided by the user, completed with the fields not provided
+//Manifest definition provided by the user, completed with the fields and assertions not provided
 struct C2PA_Definition
 {
     string  Json;
@@ -735,7 +735,7 @@ struct C2PA_Definition
 
     C2PA_Definition() : HasOrigin(false), HasMetadataEdited(false) {}
 
-    bool Parse(const string& Source, const string& FileName)
+    bool Parse(const string& Source, const string& FileName, const vector<pair<string, string> >& Metadata)
     {
         json_value_s* Root=json_parse(Source.data(), Source.size());
         json_object_s* Object=Root?json_value_as_object(Root):NULL;
@@ -772,10 +772,20 @@ struct C2PA_Definition
                     HasOrigin=true;
 
         //Rewriting the object
+        string MetadataAssertion=Metadata_Get(Metadata);
         for (json_object_element_s* Element=Object->start; Element; Element=Element->next)
         {
             Json+=Json.empty()?'{':',';
-            Json+='"'+Json_EscapeString(string(Element->name->string, Element->name->string_size))+"\":"+Json_Write(Element->value);
+            Json+='"'+Json_EscapeString(string(Element->name->string, Element->name->string_size))+"\":";
+            if (Element->value==Assertions && Array && !MetadataAssertion.empty())
+            {
+                Json+='[';
+                for (json_array_element_s* Assertion=Array->start; Assertion; Assertion=Assertion->next)
+                    Json+=Json_Write(Assertion->value)+',';
+                Json+=MetadataAssertion+']';
+            }
+            else
+                Json+=Json_Write(Element->value);
         }
         if (!Json_Find(Root, "claim_generator_info"))
             Add("claim_generator_info", C2PA_DefaultClaimGeneratorInfo());
@@ -783,6 +793,8 @@ struct C2PA_Definition
             Add("title", '"'+Json_EscapeString(C2PA_BaseFileName(FileName))+'"');
         if (!Json_Find(Root, "format"))
             Add("format", "\"audio/x-wav\"");
+        if (!Assertions && !MetadataAssertion.empty())
+            Add("assertions", '['+MetadataAssertion+']');
         Json+='}';
 
         free(Root);
@@ -794,6 +806,21 @@ private:
     {
         Json+=Json.empty()?'{':',';
         Json+='"'+Name+"\":"+Value;
+    }
+
+    static string Metadata_Get(const vector<pair<string, string> >& Metadata)
+    {
+        if (Metadata.empty())
+            return string();
+
+        string ToReturn="{\"label\":\"cawg.metadata\",\"data\":{\"@context\":{"
+                        "\"bext\":\"http://ns.adobe.com/bwf/bext/1.0/\","
+                        "\"dc\":\"http://purl.org/dc/elements/1.1/\","
+                        "\"xmp\":\"http://ns.adobe.com/xap/1.0/\","
+                        "\"xmpDM\":\"http://ns.adobe.com/xmp/1.0/DynamicMedia/\"}";
+        for (size_t Pos=0; Pos<Metadata.size(); Pos++)
+            ToReturn+=",\""+Metadata[Pos].first+"\":\""+Json_EscapeString(Metadata[Pos].second)+'"';
+        return ToReturn+"}}";
     }
 };
 
@@ -877,7 +904,7 @@ C2PA_Signing::~C2PA_Signing()
 }
 
 //---------------------------------------------------------------------------
-bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, bool IsModified)
+bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, bool IsModified, const vector<pair<string, string> >& Metadata)
 {
     if (!C2PA_Available())
     {
@@ -907,7 +934,7 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, boo
     }
 
     C2PA_Definition Definition;
-    if (!Definition.Parse(Handler->C2PA_SignManifestJson, Global->File_Name.To_UTF8()))
+    if (!Definition.Parse(Handler->C2PA_SignManifestJson, Global->File_Name.To_UTF8(), Metadata))
     {
         fclose(Source.F);
         C2PA_Error(Handler, Global, "C2PA signing, the signing manifest is not a valid JSON object");

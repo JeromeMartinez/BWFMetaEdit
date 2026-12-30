@@ -187,6 +187,7 @@ Core::Core()
     Out_C2PA_JSON=false;
     VerifyC2PA=false;
     VerifyC2PA_Force=false;
+    C2PA_SignMetadata=false;
     #endif // defined(ENABLE_C2PA)
 
     RevertToRiff=false;
@@ -2579,6 +2580,7 @@ void Core::Options_Update(handlers::iterator &Handler)
         Handler->second.Riff->C2PA_SignAlgorithm=C2PA_SignAlgorithm;
         Handler->second.Riff->C2PA_SignTA_URL=C2PA_SignTA_URL;
         Handler->second.Riff->C2PA_UserAnchors=C2PA_UserAnchors;
+        Handler->second.Riff->C2PA_SignMetadata=C2PA_SignMetadata;
         if (!C2PA_SignManifestJson.empty())
             Handler->second.Riff->C2PA_SignManifestJson=C2PA_SignManifestJson;
         #endif //defined(ENABLE_C2PA)

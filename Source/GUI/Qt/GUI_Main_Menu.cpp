@@ -378,9 +378,12 @@ void GUI_Main::Menu_Create()
     connect(Menu_Fields_CheckBoxes[Group_C2PA*options::MaxCount+Option_C2PA_Reject                            ], SIGNAL(toggled(bool)), this, SLOT(OnMenu_Options_C2PA_Reject(bool)));
     #if defined(ENABLE_C2PA)
     connect(Menu_Fields_CheckBoxes[Group_C2PA*options::MaxCount+Option_C2PA_Verify                            ], SIGNAL(toggled(bool)), this, SLOT(OnMenu_Options_VerifyC2PA(bool)));
+    connect(Menu_Fields_CheckBoxes[Group_C2PA*options::MaxCount+Option_C2PA_SignMetadata                      ], SIGNAL(toggled(bool)), this, SLOT(OnMenu_Options_C2PA_SignMetadata(bool)));
     #if defined(C2PA_DYNAMIC_LOADING)
     if (!C2PA_Available())
     {
+        Menu_Fields_CheckBoxes[Group_C2PA*options::MaxCount+Option_C2PA_SignMetadata]->setEnabled(false);
+        Menu_Fields_CheckBoxes[Group_C2PA*options::MaxCount+Option_C2PA_SignMetadata]->setToolTip(tr("C2PA support is not available, please install the plugin."));
         Menu_Fields_CheckBoxes[Group_C2PA*options::MaxCount+Option_C2PA_Verify]->setEnabled(false);
         Menu_Fields_CheckBoxes[Group_C2PA*options::MaxCount+Option_C2PA_Verify]->setToolTip(tr("C2PA support is not available, please install the plugin."));
     }
@@ -1440,6 +1443,13 @@ void GUI_Main::OnMenu_Options_VerifyC2PA(bool)
     }
     else
         C->Menu_File_Options_Update();
+}
+
+//---------------------------------------------------------------------------
+void GUI_Main::OnMenu_Options_C2PA_SignMetadata(bool)
+{
+    C->C2PA_SignMetadata=Menu_Fields_CheckBoxes[Group_C2PA*options::MaxCount+Option_C2PA_SignMetadata]->isChecked();
+    C->Menu_File_Options_Update();
 }
 #endif // defined(ENABLE_C2PA)
 

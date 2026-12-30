@@ -193,6 +193,7 @@ public:
     string                              C2PA_SignAlgorithm;
     string                              C2PA_SignTA_URL;
     string                              C2PA_UserAnchors;
+    bool                                C2PA_SignMetadata;
     #endif // defined(ENABLE_C2PA)
     bool                                RevertToRiff;
 

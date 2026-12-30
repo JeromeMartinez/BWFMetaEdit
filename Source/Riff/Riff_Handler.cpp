@@ -306,6 +306,7 @@ Riff_Handler::Riff_Handler ()
     #if defined(ENABLE_C2PA)
     VerifyC2PA=false;
     VerifyC2PA_Force=false;
+    C2PA_SignMetadata=false;
     #endif // defined(ENABLE_C2PA)
     Bext_DefaultVersion=0;
     Bext_MaxVersion=2;
@@ -974,7 +975,38 @@ bool Riff_Handler::Save()
         bool IsModified=IsModified_Get_Internal();
         Staged.swap(C2PA_SignManifestJson);
 
-        if (!Signing.Prepare(this, Chunks->Global, IsModified))
+        vector<pair<string, string> > Metadata;
+        if (C2PA_SignMetadata)
+        {
+            static const char* const Fields[][2]=
+            {
+                {"description",         "bext:description"},
+                {"originator",          "bext:originator"},
+                {"originatorreference", "bext:originatorReference"},
+                {"originationdate",     "bext:originationDate"},
+                {"originationtime",     "bext:originationTime"},
+                {"umid",                "bext:umid"},
+                {"codinghistory",       "bext:codingHistory"},
+                {"inam",                "dc:title"},
+                {"iart",                "dc:creator"},
+                {"icop",                "dc:rights"},
+                {"icrd",                "dc:date"},
+                {"ikey",                "dc:subject"},
+                {"isrc",                "dc:source"},
+                {"icmt",                "xmpDM:logComment"},
+                {"ieng",                "xmpDM:engineer"},
+                {"ignr",                "xmpDM:genre"},
+                {"isft",                "xmp:CreatorTool"},
+            };
+            for (size_t Pos=0; Pos<sizeof(Fields)/sizeof(*Fields); Pos++)
+            {
+                string Value=Get_Internal(Fields[Pos][0]);
+                if (!Value.empty())
+                    Metadata.push_back(make_pair(string(Fields[Pos][1]), Value));
+            }
+        }
+
+        if (!Signing.Prepare(this, Chunks->Global, IsModified, Metadata))
             return false;
     }
     #endif // defined(ENABLE_C2PA)

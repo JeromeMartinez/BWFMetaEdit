@@ -198,6 +198,7 @@ public Q_SLOTS:
     void OnMenu_Options_C2PA_Reject                 (bool);
     #if defined(ENABLE_C2PA)
     void OnMenu_Options_VerifyC2PA                  (bool);
+    void OnMenu_Options_C2PA_SignMetadata           (bool);
     #endif // defined(ENABLE_C2PA)
     void OnMenu_Options_NoPadding_Accept            (bool);
     void OnMenu_Options_FileNotValid_Skip           (bool);

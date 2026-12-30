@@ -178,11 +178,11 @@ run_bwfmetaedit ${sign} "${test}/reject.wav"
 run_bwfmetaedit --C2PA-Verify ${anchors} --out-tech "${test}/reject.wav"
 expect_status "signed-again" "Trusted"
 
-# signing again without origin, the previous manifest is kept as history
+# signing again without origin, the previous manifest is kept as history. Metadata in the manifest
 echo '{"title":"C2PA_edit"}' > "${test}/edit.json"
-history_sign="${sign} --C2PA-Sign-Manifest=${test}/edit.json"
+history_sign="${sign} --C2PA-Sign-Manifest=${test}/edit.json --C2PA-Sign-Metadata"
 cp "${signed}" "${test}/history.wav"
-run_bwfmetaedit ${history_sign} --IART="other" "${test}/history.wav"
+run_bwfmetaedit ${history_sign} --IART='é"quoted"' "${test}/history.wav"
 check_success || error "${test}/history" "signing failed"
 run_bwfmetaedit --C2PA-Verify ${anchors} --out-tech "${test}/history.wav"
 expect_status "history" "Trusted"
@@ -193,6 +193,7 @@ m = json.load(open(sys.argv[1], encoding='utf-8'))["manifests"]
 assert len(m) == 2
 actions = [a["action"] for a in m[0]["assertions"]["c2pa.actions.v2"]["actions"]]
 assert actions == ["c2pa.opened", "c2pa.edited.metadata"], actions
+assert m[0]["assertions"]["cawg.metadata"]["dc:creator"] == 'é"quoted"'
 assert "C2PA_test" in json.dumps(m[1])
 EOF
 

@@ -18,6 +18,8 @@
 #include "Riff/Riff_Handler.h"
 
 //---------------------------------------------------------------------------
+#include <utility>
+#include <vector>
 struct C2paBuilder;
 struct C2paContext;
 struct C2paSigner;
@@ -39,7 +41,8 @@ public:
     C2PA_Signing();
     ~C2PA_Signing();
 
-    bool Prepare(Riff_Handler* Handler, Riff_Base::global* Global, bool IsModified);
+    //Metadata: JSON-LD name (with prefix) and value, added to the signed manifest if not empty
+    bool Prepare(Riff_Handler* Handler, Riff_Base::global* Global, bool IsModified, const std::vector<std::pair<std::string, std::string> >& Metadata);
     bool Sign(Riff_Handler* Handler, Riff_Base::global* Global);
 
 private:
