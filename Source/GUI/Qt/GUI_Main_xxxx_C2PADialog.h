@@ -15,8 +15,8 @@
 //---------------------------------------------------------------------------
 class Core;
 #include <QDialog>
-#include <QMap>
 #include <string>
+#include <vector>
 class QWidget;
 class QLabel;
 class QTableWidget;
@@ -85,7 +85,7 @@ private:
     QWidget* Build_Summary             ();
     QTableWidget* Build_History        ();
     QLabel*  Build_StatusBanner        ();
-    QWidget* Build_Manifest            (json_value_s* ManifestValue, int Index, int Count, const QMap<QString, QString> &Identities);
+    QWidget* Build_Manifest            (json_value_s* ManifestValue, const std::vector<std::vector<std::string> > &History);
     QWidget* Build_ValidationResults   (json_value_s* ValidationResults);
     QLabel*  Build_ValidationItem      (json_value_s* Item, const QString &Color, const QString &Glyph);
     void     Update_PendingBanner      ();

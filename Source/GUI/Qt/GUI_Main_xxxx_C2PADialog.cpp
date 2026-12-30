@@ -144,6 +144,13 @@ static QLabel* Value_Label (const QString &Value)
     return Label;
 }
 
+//---------------------------------------------------------------------------
+static QString History_Value (const vector<string> &Item, const char* Name)
+{
+    static const vector<string> Names=C2PA_History_Names();
+    return QString::fromUtf8(Item[std::find(Names.begin(), Names.end(), Name)-Names.begin()].c_str());
+}
+
 //***************************************************************************
 // Constructor/Destructor
 //***************************************************************************
@@ -713,9 +720,23 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_ValidationResults (json_value_s* Valida
 }
 
 //---------------------------------------------------------------------------
-QWidget* GUI_Main_xxxx_C2PADialog::Build_Manifest (json_value_s* ManifestValue, int Index, int Count, const QMap<QString, QString> &Identities)
+QWidget* GUI_Main_xxxx_C2PADialog::Build_Manifest (json_value_s* ManifestValue, const vector<vector<string> > &History)
 {
-    QGroupBox* Group=new QGroupBox(Count>1?tr("Manifest %1 of %2").arg(Index).arg(Count):tr("Manifest"));
+    //The history has only the manifests which are used, with one item per action
+    const vector<string>* HistoryItem=NULL;
+    QString Label=Json_String(Json_Object_Find(ManifestValue, "label"));
+    QStringList Actions;
+    for (size_t Pos=0; Pos<History.size(); Pos++)
+        if (History_Value(History[Pos], "ManifestID")==Label)
+        {
+            HistoryItem=&History[Pos];
+            Actions<<History_Value(History[Pos], "Action");
+        }
+    if (!HistoryItem)
+        return NULL;
+
+    QString Count=History_Value(History.back(), "Manifest");
+    QGroupBox* Group=new QGroupBox(Count=="1"?tr("Manifest"):tr("Manifest %1 of %2").arg(History_Value(*HistoryItem, "Manifest"), Count));
     QVBoxLayout* Layout=new QVBoxLayout(Group);
 
     json_value_s* Claim=Json_Object_Find(ManifestValue, "claim.v2");
@@ -724,11 +745,15 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Manifest (json_value_s* ManifestValue, 
 
     QFormLayout* Form=new QFormLayout();
 
+    QString ManifestStatus=History_Value(*HistoryItem, "Status");
+    QLabel* StatusWidget=Value_Label(ManifestStatus);
+    StatusWidget->setStyleSheet("color: "+(ManifestStatus=="Trusted"?GUI_Colors::Success():(ManifestStatus.startsWith("Invalid")?GUI_Colors::Error():GUI_Colors::Warning()))+";");
+    Form->addRow(tr("Status:"), StatusWidget);
+
     QString Title=Json_String(Json_Object_Find(Claim, "dc:title"));
     if (!Title.isEmpty())
         Form->addRow(tr("Title:"), Value_Label(Title));
 
-    QString Label=Json_String(Json_Object_Find(ManifestValue, "label"));
     if (!Label.isEmpty())
         Form->addRow(tr("Manifest ID:"), Value_Label(Label));
 
@@ -743,23 +768,8 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Manifest (json_value_s* ManifestValue, 
     if (!Generator.isEmpty())
         Form->addRow(tr("Claim generator:"), Value_Label(Generator));
 
-    json_value_s* Assertions=Json_Object_Find(ManifestValue, "assertions");
-    json_value_s* ActionsAssertion=Json_Object_Find(Assertions, "c2pa.actions.v2");
-    if (!ActionsAssertion)
-        ActionsAssertion=Json_Object_Find(Assertions, "c2pa.actions");
-    QList<json_value_s*> Actions=Json_Members(Json_Object_Find(ActionsAssertion, "actions"));
-    if (!Actions.isEmpty())
-    {
-        QStringList ActionNames;
-        for (int Pos=0; Pos<Actions.count(); Pos++)
-        {
-            QString ActionName=Json_String(Json_Object_Find(Actions[Pos], "action"));
-            if (!ActionName.isEmpty())
-                ActionNames.append(ActionName);
-        }
-        if (!ActionNames.isEmpty())
-            Form->addRow(tr("Actions:"), Value_Label(ActionNames.join(", ")));
-    }
+    if (!Actions[0].isEmpty())
+        Form->addRow(tr("Actions:"), Value_Label(Actions.join(", ")));
 
     json_value_s* Signature=Json_Object_Find(ManifestValue, "signature");
     QString Algorithm=Json_String(Json_Object_Find(Signature, "algorithm"));
@@ -781,7 +791,7 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Manifest (json_value_s* ManifestValue, 
     if (!NotBefore.isEmpty() || !NotAfter.isEmpty())
         Form->addRow(tr("Certificate validity:"), Value_Label(NotBefore+" - "+NotAfter));
 
-    QString Identity=Identities.value(Label);
+    QString Identity=History_Value(*HistoryItem, "Identity");
     if (!Identity.isEmpty())
         Form->addRow(tr("Identity:"), Value_Label(Identity));
 
@@ -825,6 +835,12 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Summary ()
     Layout->setAlignment(Qt::AlignTop);
 
     Layout->addWidget(Build_StatusBanner());
+    if ((Status.compare(0, 7, "Invalid")==0 || Status.find("identity ")!=string::npos) && !C->IsValid(FileName, "C2PA", Status))
+    {
+        QLabel* Reason=Value_Label(QString::fromUtf8(C->IsValid_LastError(FileName).c_str()));
+        Reason->setWordWrap(true);
+        Layout->addWidget(Reason);
+    }
     if (!ExternalName.empty())
     {
         Layout->addWidget(Value_Label(tr("The manifest is in a separate file: %1").arg(QFileInfo(QString::fromUtf8(ExternalName.c_str())).fileName())));
@@ -855,18 +871,19 @@ QWidget* GUI_Main_xxxx_C2PADialog::Build_Summary ()
         return Widget;
     }
 
-    //Identities are in the history, with their validation status
-    const vector<string> Names=C2PA_History_Names();
-    const size_t Names_ID=std::find(Names.begin(), Names.end(), "ManifestID")-Names.begin();
-    const size_t Names_Identity=std::find(Names.begin(), Names.end(), "Identity")-Names.begin();
     const vector<vector<string> > History=C2PA_History(Manifest, Status);
-    QMap<QString, QString> Identities;
-    for (size_t Pos=0; Pos<History.size(); Pos++)
-        Identities[QString::fromUtf8(History[Pos][Names_ID].c_str())]=QString::fromUtf8(History[Pos][Names_Identity].c_str());
-
     QList<json_value_s*> Manifests=Json_Members(Json_Object_Find(Root, "manifests"));
+    int Ignored=0;
     for (int Pos=0; Pos<Manifests.count(); Pos++)
-        Layout->addWidget(Build_Manifest(Manifests[Pos], Pos+1, Manifests.count(), Identities));
+    {
+        QWidget* ManifestWidget=Build_Manifest(Manifests[Pos], History);
+        if (ManifestWidget)
+            Layout->addWidget(ManifestWidget);
+        else
+            Ignored++;
+    }
+    if (Ignored)
+        Layout->addWidget(new QLabel(tr("%1 manifest(s) ignored, not used by the active manifest.").arg(Ignored)));
 
     json_value_s* Generator=Json_Object_Find(Root, "jsonGenerator");
     QString GeneratorText=(Json_String(Json_Object_Find(Generator, "name"))+" "+Json_String(Json_Object_Find(Generator, "version"))).trimmed();
