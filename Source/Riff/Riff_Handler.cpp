@@ -855,7 +855,7 @@ bool Riff_Handler::Open_Internal(const string &FileName)
             int16u channelCount=Chunks->Global->fmt_->channelCount;
             int32u bitsPerSample=Chunks->Global->fmt_->bitsPerSample;
             int128u sizeInBits=Chunks->Global->data->Size*8;
-            if (sizeInBits%(channelCount*bitsPerSample)!=0)
+            if (channelCount && bitsPerSample && sizeInBits%(channelCount*bitsPerSample)!=0)
             {
                 ostringstream Message;
                 Message <<"The audio is "<<channelCount<<" channels and " <<bitsPerSample<<" bits per sample; "
@@ -3622,6 +3622,8 @@ string Riff_Handler::Get(const string &Field, Riff_Base::global::chunk_strings* 
         for (size_t Pos=0; Pos<xxxx_Strings_Size[Fields_Bext]; Pos++)
              if (!Chunk_Strings->Strings[Field_Get(xxxx_Strings[Fields_Bext][Pos])].empty() && string(xxxx_Strings[Fields_Bext][Pos])!="BextVersion")
                 timereference_Display=true;
+        if (Field=="timereference (translated)" && !Chunk_Strings->Strings["timereference"].empty() && (!Chunks->Global->fmt_ || !Chunks->Global->fmt_->sampleRate))
+            return string(); //Conversion is not possible without sample rate
         if (Field=="timereference (translated)")
             return Chunk_Strings->Strings["timereference"].empty()?(timereference_Display?string("00:00:00.000"):string()):Ztring().Duration_From_Milliseconds((int64u)(((float64)Ztring().From_UTF8(Chunk_Strings->Strings["timereference"]).To_int64u())*1000/Chunks->Global->fmt_->sampleRate)).To_UTF8();
         else

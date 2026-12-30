@@ -464,6 +464,8 @@ public:
         bool                CSET_Present;
         bool                NoPadding_Accept;
         bool                NoPadding_IsCorrected;
+        size_t              InvalidNames_Count; //Count of chunks having a name which is not valid
+        int64u              InvalidNames_First; //Position of the first one
         bool                RF64DataSize_IsCorrected;
         bool                NewChunksAtTheEnd;
         bool                GenerateMD5;
@@ -512,6 +514,8 @@ public:
             CSET_Present=false;
             NoPadding_Accept=false;
             NoPadding_IsCorrected=false;
+            InvalidNames_Count=0;
+            InvalidNames_First=0;
             RF64DataSize_IsCorrected=false;
             NewChunksAtTheEnd=false;
             GenerateMD5=false;

@@ -168,7 +168,7 @@ void Riff_WAVE_bext::Read_Internal ()
     Get_String(  8, OriginationTime);;
     Get_L8    (     TimeReference); //To be divided by SamplesPerSec
     Get_L2    (     Version);
-    if (Version>=1)
+    if (Version>=1 && Chunk.Content.Buffer_Offset+64<=Chunk.Content.Size)
          umid::BufferToString(UMID, Chunk.Content.Buffer, Chunk.Content.Buffer_Offset);
     if (Version>=2)
     {
@@ -286,7 +286,8 @@ void Riff_WAVE_bext::Modify_Internal ()
     {
         int8u* BufferTemp=Chunk.Content.Buffer;
         Chunk.Content.Buffer=new int8u[(size_t)TargetedSize];
-        memcpy(Chunk.Content.Buffer, BufferTemp, (size_t)Chunk.Content.Size);
+        if (BufferTemp)
+            memcpy(Chunk.Content.Buffer, BufferTemp, (size_t)Chunk.Content.Size);
         memset(Chunk.Content.Buffer+Chunk.Content.Size, '\0', (size_t)(TargetedSize-Chunk.Content.Size));
         delete[] BufferTemp;
     }

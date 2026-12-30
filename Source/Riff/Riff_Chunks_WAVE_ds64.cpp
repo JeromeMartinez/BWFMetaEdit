@@ -37,6 +37,8 @@ void Riff_WAVE_ds64::Read_Internal ()
     //Test
     if (riffSize<4)
         throw exception_valid("riffSize");
+    if (riffSize>=0x4000000000000000LL && riffSize!=(int64u)-1)
+        throw exception_valid("riffSize"); //Not realistic, and it would lead to overflows in computing of positions
     if (28+((int64u)tableLength)*12>Chunk.Content.Size)
         throw exception_valid("ds64 tableLength");
 

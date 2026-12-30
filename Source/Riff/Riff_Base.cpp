@@ -27,6 +27,10 @@ using namespace ZenLib;
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
+// Maximum count of chunks having a name which is not valid (e.g. null bytes) before considering the file as malformed
+static const size_t InvalidNames_Max=1024;
+
+//---------------------------------------------------------------------------
 // Some platforms (e.g. Windows WriteFile) do not accept 4 GiB or more in one write
 static bool Write_Blocks (File &F, const int8u* Data, size_t Size)
 {
@@ -209,6 +213,23 @@ bool Riff_Base::Read_Header (chunk &NewChunk)
             }
     }
 
+    //Integrity
+    if (NewChunk.Content.Size>=0x4000000000000000LL)
+        throw exception_valid("wrong chunk size (ds64)"); //Not realistic, and it would lead to overflows in computing of positions
+    if (Chunk.Header.Level && (NewChunk.Header.Name&0xFF000000)<0x20000000)
+    {
+        //Name is not valid. Tolerated (e.g. some null bytes at the end), but not for all bytes of e.g. a big silence
+        if (!Global->InvalidNames_Count)
+            Global->InvalidNames_First=Global->In.Position_Get()-8;
+        Global->InvalidNames_Count++;
+        if (Global->InvalidNames_Count>InvalidNames_Max)
+        {
+            ostringstream message;
+            message << "too many chunks with an invalid name, first one at 0x" << setw(8) << setfill('0') << hex << uppercase << Global->InvalidNames_First;
+            throw exception_valid(message.str());
+        }
+    }
+
     //List management (if present)
     if (NewChunk.Header.Name==Elements::LIST || NewChunk.Header.Name==Elements::RIFF || NewChunk.Header.Name==Elements::RF64 || NewChunk.Header.Name==Elements::BW64)
     {
@@ -216,6 +237,8 @@ bool Riff_Base::Read_Header (chunk &NewChunk)
             throw exception_valid("small");
         if (Global->In.Read(Temp, 4)<4)
             throw exception_read();
+        if (NewChunk.Content.Size<4)
+            throw exception_valid("wrong chunk size (list)");
         NewChunk.Header.List=NewChunk.Header.Name;
         NewChunk.Header.Name=CC4(Temp);
         NewChunk.Header.Size=12;
@@ -256,7 +279,7 @@ void Riff_Base::Read_Internal_ReadAllInBuffer ()
     if (Chunk.File_In_Position+Chunk.Header.Size+Chunk.Content.Size>Global->In.Size_Get())
         throw exception_valid(!Global->TruncatedChunks.str().empty()?"truncated ("+Global->TruncatedChunks.str()+")":"truncated");
 
-    delete Chunk.Content.Buffer; Chunk.Content.Buffer=NULL;
+    delete[] Chunk.Content.Buffer; Chunk.Content.Buffer=NULL;
 
     try
     {
@@ -422,10 +445,10 @@ void Riff_Base::Write ()
     {
         //Calculating block size
         int64u Block_Size=Block_Size_Get();
-        if (Block_Size>RIFF_Size_Limit || ((Global->IsRF64 || Global->IsBW64) && Chunk.Header.Level==1)) //ds64 is mandatory in RF64 (EBU Tech 3306) and BW64 (ITU-R BS.2088) files
+        if (Block_Size>RIFF_Size_Limit || ((Global->IsRF64 || Global->IsBW64) && Chunk.Header.Level==1 && (Chunk.Header.List==Elements::RF64 || Chunk.Header.List==Elements::BW64))) //ds64 is mandatory in RF64 (EBU Tech 3306) and BW64 (ITU-R BS.2088) files
         {
             //We need RF64 (or BW64)
-            if (Chunk.Header.Level==1)
+            if (Chunk.Header.Level==1 && Chunk.Header.List!=0x00000000 && !Subs.empty())
             {
                 if (Global->ds64==NULL)
                 {
@@ -709,6 +732,8 @@ void Riff_Base::Read_Internal ()
         case Elements::WAVE_PAD_ :
                                     break;
         default                  :
+                                    if (Chunk.Header.Level && (Chunk.Header.Name&0xFF000000)<0x20000000 && Global->InvalidNames_Count>1)
+                                        break; //Only the first chunk with an invalid name is listed
                                     if (!Global->UnsupportedChunks.empty())
                                         Global->UnsupportedChunks+=" ";
                                     Global->UnsupportedChunks+=Ztring().From_CC4(Chunk.Header.Name).To_UTF8();
