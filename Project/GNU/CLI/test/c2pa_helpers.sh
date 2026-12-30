@@ -24,7 +24,7 @@ expect_status() {
     [ "${value}" == "${2}" ] || error "${test}/${1}" "status is '${value}' instead of '${2}'"
 }
 
-# Test certificates: root CA and signer
+# Test certificates
 cat > "${test}/openssl.cnf" <<'EOF'
 [req]
 distinguished_name=dn
@@ -43,16 +43,21 @@ extendedKeyUsage=emailProtection
 subjectKeyIdentifier=hash
 authorityKeyIdentifier=keyid
 EOF
-(
-    set -e
-    cd "${test}"
-    for name in ca signer ; do
-        openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "${name}.key"
-    done
-    openssl req -x509 -new -key ca.key -config openssl.cnf -extensions ca -subj "/O=BWF MetaEdit tests/CN=Root" -days 30 -out ca.pem
-    openssl req -new -key signer.key -config openssl.cnf -subj "/O=BWF MetaEdit tests/CN=Signer" -out signer.csr
-    openssl x509 -req -in signer.csr -CA ca.pem -CAkey ca.key -set_serial 2 -days 30 -extfile openssl.cnf -extensions signer -out signer.pem
-) >/dev/null 2>&1 || fatal "internal" "openssl command failed"
+
+# Root CA and certificate issued by it. Arguments: names of the files, name and extensions of the certificate
+generate_certificates() {
+    (
+        set -e
+        cd "${test}"
+        for name in "${1}" "${2}" ; do
+            openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "${name}.key"
+        done
+        openssl req -x509 -new -key "${1}.key" -config openssl.cnf -extensions ca -subj "/O=BWF MetaEdit tests/CN=${3} root" -days 30 -out "${1}.pem"
+        openssl req -new -key "${2}.key" -config openssl.cnf -subj "/O=BWF MetaEdit tests/CN=${3}" -out "${2}.csr"
+        openssl x509 -req -in "${2}.csr" -CA "${1}.pem" -CAkey "${1}.key" -set_serial 2 -days 30 -extfile openssl.cnf -extensions "${4}" -out "${2}.pem"
+    ) >/dev/null 2>&1 || fatal "internal" "openssl command failed"
+}
+generate_certificates ca signer "Signer" signer
 
 cat > "${test}/manifest.json" <<'EOF'
 {"title":"C2PA_test","assertions":[{"label":"c2pa.actions","data":{"actions":[{"action":"c2pa.created","digitalSourceType":"http://cv.iptc.org/newscodes/digitalsourcetype/digitalCapture"}]}}]}

@@ -31,16 +31,7 @@ default_policy=1.2.3.4
 digests=sha256,sha384,sha512
 ess_cert_id_alg=sha256
 EOF
-(
-    set -e
-    cd "${test}"
-    for name in tsa_ca tsa ; do
-        openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out "${name}.key"
-    done
-    openssl req -x509 -new -key tsa_ca.key -config openssl.cnf -extensions ca -subj "/O=BWF MetaEdit tests/CN=Timestamp root" -days 30 -out tsa_ca.pem
-    openssl req -new -key tsa.key -config openssl.cnf -subj "/O=BWF MetaEdit tests/CN=Timestamp" -out tsa.csr
-    openssl x509 -req -in tsa.csr -CA tsa_ca.pem -CAkey tsa_ca.key -set_serial 2 -days 30 -extfile openssl.cnf -extensions timestamp -out tsa.pem
-) >/dev/null 2>&1 || fatal "internal" "openssl command failed"
+generate_certificates tsa_ca tsa "Timestamp" timestamp
 cat > "${test}/tsa.py" <<'EOF'
 import http.server, os, subprocess
 class Handler(http.server.BaseHTTPRequestHandler):

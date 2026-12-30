@@ -69,6 +69,22 @@ expect_history "untrusted" "${test}/untrusted.csv" <<'EOF'
 assert column("Status") == ["Invalid (content modified after the signature)"] * 3 + ["Valid (signer not trusted)"] * 2
 EOF
 
+# problem with a previous manifest: signer not trusted anymore, content modified
+generate_certificates other_ca other "Other signer" signer
+cp "${original}" "${test}/previous.wav"
+expect_success "previous/sign" ${sign_default} "${test}/previous.wav"
+expect_success "previous/sign-again" ${sign_default} ${anchors} --C2PA-Sign-Certificate="${test}/other.pem" --C2PA-Sign-Key="${test}/other.key" "${test}/previous.wav"
+cat "${test}/ca.pem" "${test}/other_ca.pem" > "${test}/both.pem"
+expect_success "previous" --C2PA-Verify --C2PA-User-Anchors="${test}/both.pem" --out-tech "${test}/previous.wav"
+expect_status "previous" "Trusted"
+expect_failure "previous/untrusted" --C2PA-Verify --C2PA-User-Anchors="${test}/other_ca.pem" --out-tech "${test}/previous.wav"
+expect_status "previous/untrusted" "Valid (signer of a previous manifest not trusted)"
+expect_stderr "previous/untrusted" "signingCredential.untrusted"
+python3 -c 'import sys; b = open(sys.argv[1], "rb").read(); open(sys.argv[2], "wb").write(b.replace(b"allActionsIncluded", b"allActionsincluded", 1))' "${test}/previous.wav" "${test}/previous_modified.wav"
+expect_failure "previous/modified" --C2PA-Verify --C2PA-User-Anchors="${test}/both.pem" --out-tech "${test}/previous_modified.wav"
+expect_status "previous/modified" "Invalid"
+expect_stderr "previous/modified" "assertion.hashedURI.mismatch"
+
 # same content if displayed
 expect_success "display" ${anchors} --out-C2PA-history "${test}/changed.wav"
 [ "${cmd_stdout}" == "$(cat "${test}/changed.csv")" ] || error "${test}/display" "display is different: ${cmd_stdout}"
@@ -119,7 +135,7 @@ for i in 1 2 3 ; do
     expect_success "steps/${i}" ${sign_step} ${anchors} --C2PA-Sign-Description=step${i} "${testfile}"
 done
 
-# Arguments: name of the check, Python code about the history
+# Arguments: name of the check, expected result (success or failure), status, Python code about the history
 check_steps() {
     cp "${testfile}" "${test}/${1}.wav"
     expect_success "${1}/history" ${anchors} --out-C2PA-history="${test}/${1}.csv" "${test}/${1}.wav"
@@ -128,36 +144,42 @@ steps = [i for i in h if i["Action"] == "c2pa.enhanced"]
 assert len(h) == 2 * len(steps)
 assert [i["Manifest"] for i in steps] == [str(i + 1) for i in range(len(steps))]
 def step(name): return [i[name] for i in steps]
-${2}
+${4}
 EOF
+    expect_${2} "${1}" -v --C2PA-Verify ${anchors} --out-tech "${test}/${1}.wav"
+    expect_status "${1}" "${3} (external manifest)"
 }
 cp "${test}/steps.c2pa" "${test}/steps_valid.c2pa"
-check_steps "steps_valid" '
+check_steps "steps_valid" success "Trusted" '
 assert step("Description") == ["step1", "step2", "step3"]
 assert step("Status") == ["Trusted"] * 3'
 
 python3 "${test}/store.py" add "${test}/steps_added.c2pa" "${test}/steps.c2pa"
-check_steps "steps_added" '
+check_steps "steps_added" success "Trusted" '
 assert step("Description") == ["step1", "step2", "step3"]
 assert step("Status") == ["Trusted"] * 3'
+expect_stderr "steps_added" "C2PA validation warning, the manifest urn:c2pa:00000000-0000-4000-8000-000000000001 is ignored"
 
 modified='
 assert step("Description")[:3] == ["fake1", "step2", "step3"]
 assert step("Status") == ["Invalid"] + ["Trusted"] * (len(steps) - 1)'
 python3 "${test}/store.py" modify "${test}/steps_modified.c2pa" "${test}/steps.c2pa"
-check_steps "steps_modified" "${modified}"
+check_steps "steps_modified" failure "Invalid" "${modified}"
+expect_stderr "steps_modified" "C2PA validation failure, code: ingredient.manifest.mismatch"
 
 # the issue is known by the next signer
 cp "${testfile}" "${test}/steps_known.wav"
 cp "${test}/steps_modified.c2pa" "${test}/steps_known.c2pa"
 expect_success "steps_known/sign" ${sign_step} ${anchors} --C2PA-Sign-Description=step4 "${test}/steps_known.wav"
-check_steps "steps_known" "${modified}
+check_steps "steps_known" success "Trusted" "${modified}
 assert len(steps) == 4"
+expect_stderr "steps_known" "C2PA validation warning, known by the signer of the manifest [^ ]*, code: ingredient.manifest.mismatch"
 
 # the issue is only in a manifest which is not used
 python3 "${test}/store.py" insert "${test}/steps_other.c2pa" "${test}/steps_modified.c2pa" "${test}/steps_known.c2pa"
-check_steps "steps_other" "${modified}
+check_steps "steps_other" failure "Invalid" "${modified}
 assert len(steps) == 3"
+expect_stderr "steps_other" "C2PA validation failure, code: ingredient.manifest.mismatch"
 
 # manifest not readable
 generate damage "${test}/two.wav" "${test}/damaged.wav"

@@ -611,51 +611,6 @@ static string C2PA_BaseFileName(const string& FileName)
 }
 
 //---------------------------------------------------------------------------
-static void C2PA_ParseStatusArray(json_array_s* StatusArray, vector<string>& Messages)
-{
-    if (!StatusArray)
-        return;
-
-    for (const json_array_element_s* StatusItem=StatusArray->start; StatusItem; StatusItem=StatusItem->next)
-    {
-        string StatusItemElementCode;
-        string StatusItemElementURL;
-        string StatusItemElementExplanation;
-
-        json_object_s* StatusItemObject=json_value_as_object(StatusItem->value);
-        if (!StatusItemObject)
-            continue;
-
-        for (const json_object_element_s* StatusItemElement=StatusItemObject->start; StatusItemElement; StatusItemElement=StatusItemElement->next)
-        {
-            string StatusItemElementName=string((StatusItemElement->name && StatusItemElement->name->string) ? StatusItemElement->name->string : "");
-            if (StatusItemElementName=="code")
-            {
-                json_string_s* StatusCode=json_value_as_string(StatusItemElement->value);
-                if (StatusCode && StatusCode->string)
-                    StatusItemElementCode=string(StatusCode->string);
-            }
-            else if (StatusItemElementName=="url")
-            {
-                json_string_s* StatusURL=json_value_as_string(StatusItemElement->value);
-                if (StatusURL && StatusURL->string)
-                    StatusItemElementURL=string(StatusURL->string);
-            }
-            else if (StatusItemElementName=="explanation")
-            {
-                json_string_s* StatusExplanation=json_value_as_string(StatusItemElement->value);
-                if (StatusExplanation && StatusExplanation->string)
-                    StatusItemElementExplanation=string(StatusExplanation->string);
-            }
-        }
-
-        ostringstream Message;
-        Message << "code: " << StatusItemElementCode << " url: " << StatusItemElementURL << " explanation: " << StatusItemElementExplanation;
-        Messages.push_back(Message.str());
-    }
-}
-
-//---------------------------------------------------------------------------
 //Trust list from the user if any, else the built-in one
 template<size_t Count>
 static string C2PA_TrustList_Get(const string& List, const char* const (&Default)[Count])
@@ -759,6 +714,9 @@ static C2paReader* C2PA_ReaderNew(C2paContext* Context, C2paStream* Stream, cons
 }
 
 //---------------------------------------------------------------------------
+static bool C2PA_ValidationResults(Riff_Handler* Handler, Riff_Base::global* Global, const string& Json);
+
+//---------------------------------------------------------------------------
 void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
 {
     if (!C2PA_Available() || !Handler || !Global || !Global->C2PA)
@@ -768,6 +726,7 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
         return;
 
     Global->C2PA->state.clear();
+    Global->C2PA->stateDetails.clear();
     Global->C2PA->validationErrors.clear();
     Global->C2PA->validationWarnings.clear();
 
@@ -834,74 +793,7 @@ void C2PA_Validate(Riff_Handler* Handler, Riff_Base::global* Global)
         char* DetailedJson=c2pa_reader_detailed_json(Reader);
         if (DetailedJson)
         {
-            json_value_s* ParsedJson=json_parse(DetailedJson, strlen(DetailedJson));
-            if (ParsedJson)
-            {
-                if (ParsedJson->type==json_type_object)
-                {
-                    const json_object_s* RootJsonObject=json_value_as_object(const_cast<json_value_s*>(ParsedJson));
-                    if (RootJsonObject)
-                    {
-                        for (const json_object_element_s* Element=RootJsonObject->start; Element; Element=Element->next)
-                        {
-                            string ElementName=string((Element->name && Element->name->string) ? Element->name->string : "");
-                            if (ElementName.empty())
-                                continue;
-
-                            if (ElementName=="validation_state")
-                            {
-                                json_string_s* ElementValue=json_value_as_string(Element->value);
-                                string State=(ElementValue && ElementValue->string)?ElementValue->string:"";
-                                if (State=="Trusted" || State=="Valid" || State=="Invalid")
-                                {
-                                    Global->C2PA->state=State;
-                                    HasState=true;
-                                }
-                            }
-                            else if (ElementName=="validation_results")
-                            {
-                                json_object_s* ValidationResults=json_value_as_object(Element->value);
-                                if (!ValidationResults)
-                                    continue;
-
-                                for (const json_object_element_s* ValidationElement=ValidationResults->start; ValidationElement; ValidationElement=ValidationElement->next)
-                                {
-                                    string ValidationElementName=string((ValidationElement->name && ValidationElement->name->string) ? ValidationElement->name->string : "");
-                                    if (ValidationElementName!="activeManifest")
-                                        continue;
-
-                                    json_object_s* ActiveManifest=json_value_as_object(ValidationElement->value);
-                                    if (!ActiveManifest)
-                                        continue;
-
-                                    for (const json_object_element_s* StatusElement=ActiveManifest->start; StatusElement; StatusElement=StatusElement->next)
-                                    {
-                                        string StatusElementName=string((StatusElement->name && StatusElement->name->string) ? StatusElement->name->string : "");
-                                        if (StatusElementName=="failure")
-                                            C2PA_ParseStatusArray(json_value_as_array(StatusElement->value), Global->C2PA->validationErrors);
-                                        else if (StatusElementName=="informational")
-                                            C2PA_ParseStatusArray(json_value_as_array(StatusElement->value), Global->C2PA->validationWarnings);
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                for (size_t Pos=0; Pos<Global->C2PA->validationErrors.size(); Pos++)
-                {
-                    Handler->Errors << Global->File_Name.To_UTF8() << ": C2PA validation failure, " << Global->C2PA->validationErrors[Pos] << endl;
-                    Handler->PerFile_Error << "C2PA validation failure, " << Global->C2PA->validationErrors[Pos] << endl;
-                }
-                for (size_t Pos=0; Pos<Global->C2PA->validationWarnings.size(); Pos++)
-                {
-                    Handler->Warnings << Global->File_Name.To_UTF8() << ": C2PA validation warning, " << Global->C2PA->validationWarnings[Pos] << endl;
-                    Handler->PerFile_Warning << "C2PA validation warning, " << Global->C2PA->validationWarnings[Pos] << endl;
-                }
-
-                free(ParsedJson);
-            }
-
+            HasState=C2PA_ValidationResults(Handler, Global, DetailedJson);
             c2pa_free(DetailedJson);
         }
         if (!HasState)
@@ -1103,22 +995,41 @@ static bool C2PA_IsFailure(const string& Code)
 struct c2pa_status
 {
     string Code;
+    string Url;
+    string Explanation;
     string Manifest;        //Label of the manifest it is about
+    bool Manifest_IsInUrl;
     string Source;          //Label of the manifest where it is recorded, empty if it is from the library
     bool IsKnown;           //By the signer of the manifest where it is recorded
     bool IsFailure;
 
     //Manifest_Default: if the URL is relative or does not say where it is
     c2pa_status(json_value_s* Status, bool IsFailure_, const c2pa_manifests& Manifests, const string& Manifest_Default, const string& Source_)
-        : Code(Json_Text(Json_Find(Status, "code"))), Manifest(C2PA_ManifestLabel(Status)), Source(Source_), IsKnown(false), IsFailure(IsFailure_)
+        : Code(Json_Text(Json_Find(Status, "code"))), Url(Json_Text(Json_Find(Status, "url"))), Explanation(Json_Text(Json_Find(Status, "explanation"))),
+          Manifest(C2PA_ManifestLabel(Status)), Source(Source_), IsKnown(false), IsFailure(IsFailure_)
     {
-        if (Manifest.empty())
+        if (Manifest.empty() && Manifests.count(Url))
+            Manifest=Url;
+        else if (Manifest.empty() && !Manifest_Default.empty() && !Url.compare(0, 11, "self#jumbf="))
         {
-            string Url=Json_Text(Json_Find(Status, "url"));
-            Manifest=Manifests.count(Url)?Url:Manifest_Default;
+            Manifest=Manifest_Default;
+            Url.insert(11, "/c2pa/"+Manifest+'/');
         }
+        Manifest_IsInUrl=!Manifest.empty();
+        if (!Manifest_IsInUrl)
+            Manifest=Manifest_Default;
         if (!Source.empty() && C2PA_IsFailure(Code))
             IsFailure=true;
+    }
+
+    string Key() const
+    {
+        return Code+' '+Url;
+    }
+
+    string Message() const
+    {
+        return "code: "+Code+" url: "+Url+" explanation: "+Explanation;
     }
 
     //The manifest is not the one which was signed or used, so its content is from anybody
@@ -1215,6 +1126,12 @@ struct c2pa_validation
             IsDone=true;
     }
 
+    void Add(const c2pa_statuses& Statuses)
+    {
+        for (size_t Pos=0; Pos<Statuses.size(); Pos++)
+            Add(Statuses[Pos]);
+    }
+
     //Recent: only what is different. The certificates may be trusted or not depending on the date and on the lists
     void Update(const c2pa_validation& Recent)
     {
@@ -1242,6 +1159,96 @@ struct c2pa_validation
         return !IsTrusted?"Valid (signer not trusted)":(IsUntrusted?"Valid (signer not always trusted)":"Trusted");
     }
 };
+
+//---------------------------------------------------------------------------
+static void C2PA_StatusMessages(json_value_s* Results, vector<string>& Messages)
+{
+    for (json_array_element_s* Item=Json_FirstItem(Results); Item; Item=Item->next)
+        Messages.push_back(c2pa_status(Item->value, false, c2pa_manifests(), string(), string()).Message());
+}
+
+//---------------------------------------------------------------------------
+//Json: detailed result from the library
+//Returns false if there is no status
+static bool C2PA_ValidationResults(Riff_Handler* Handler, Riff_Base::global* Global, const string& Json)
+{
+    json_document Document(Json);
+    string& State=Global->C2PA->state;
+    string& Details=Global->C2PA->stateDetails;
+    vector<string>& Errors=Global->C2PA->validationErrors;
+    vector<string>& Warnings=Global->C2PA->validationWarnings;
+
+    json_value_s* Results=Json_Find(Document.Root, "validation_results");
+    json_value_s* Active=Json_Find(Results, "activeManifest");
+    C2PA_StatusMessages(Json_Find(Active, "failure"), Errors);
+    C2PA_StatusMessages(Json_Find(Active, "informational"), Warnings);
+
+    string Active_Label=Json_Text(Json_Find(Document.Root, "active_manifest"));
+    c2pa_manifests Manifests;
+    for (json_object_element_s* Manifest=Json_First(Json_Find(Document.Root, "manifests")); Manifest; Manifest=Manifest->next)
+        Manifests[Manifest->name->string]=Json_Find(Manifest->value, "assertion_store");
+    map<string, size_t> Uses=C2PA_Uses(Manifests, Active_Label, true);
+    map<string, size_t> Uses_Verified=C2PA_Uses(Manifests, Active_Label, false);
+
+    c2pa_statuses Statuses;
+    C2PA_Statuses(Statuses, Active, Manifests, Active_Label);
+    c2pa_validation Validation;
+    Validation.Add(Statuses);
+    Statuses.clear();
+    for (json_array_element_s* Item=Json_FirstItem(Json_Find(Results, "ingredientDeltas")); Item; Item=Item->next)
+    {
+        json_value_s* Deltas=Json_Find(Item->value, "validationDeltas");
+        C2PA_StatusMessages(Json_Find(Deltas, "failure"), Errors);
+        C2PA_Statuses(Statuses, Deltas, Manifests, string());
+    }
+    c2pa_validation Previous; //Previous manifests, only what is different from their validation when they were used
+    Previous.Add(Statuses);
+
+    for (c2pa_manifests::const_iterator Manifest=Manifests.begin(); Manifest!=Manifests.end(); ++Manifest)
+        if (!Uses.count(Manifest->first))
+            Warnings.push_back("the manifest "+Manifest->first+" is ignored, it is not used by the active manifest");
+        else if (!Uses_Verified.count(Manifest->first))
+            Warnings.push_back("the manifest "+Manifest->first+" may be not verified, it is only the input of a tool");
+
+    //Failures not provided by the library because they are recorded in a manifest
+    set<string> Failures;
+    for (size_t Pos=0; Pos<Statuses.size(); Pos++)
+        if (Statuses[Pos].IsFailure)
+            Failures.insert(Statuses[Pos].Key());
+    C2PA_RecordedStatuses(Statuses, Manifests, Active_Label);
+    for (int IsKnown=1; IsKnown>=0; IsKnown--)
+        for (size_t Pos=0; Pos<Statuses.size(); Pos++)
+        {
+            const c2pa_status& Status=Statuses[Pos];
+            if (Status.Source.empty() || Status.IsKnown!=(bool)IsKnown || !Status.IsFailure
+             || (Status.Manifest_IsInUrl && !Uses.count(Status.Manifest)) || !Failures.insert(Status.Key()).second)
+                continue;
+            if (!IsKnown)
+            {
+                Errors.push_back(Status.Message()+", recorded in the manifest "+Status.Source+" which is not used, not verified or modified");
+                Previous.Add(Status);
+            }
+            else if (Status.Code!="signingCredential.untrusted") //It depends on the lists used at this time
+                Warnings.push_back("known by the signer of the manifest "+Status.Source+", "+Status.Message());
+        }
+
+    State=Json_Text(Json_Find(Document.Root, "validation_state"));
+    if (!State.empty() && Previous.IsInvalid)
+        State="Invalid";
+    else if (State=="Trusted" && Previous.IsUntrusted)
+        State="Valid";
+    if (State=="Valid")
+        Details=Validation.IsTrusted?"signer of a previous manifest not trusted":"signer not trusted";
+    if (State=="Invalid" && Errors.empty()) //Should not happen, but it must not be handled as a success
+        Errors.push_back("the C2PA library does not provide the reason");
+
+    for (size_t Pos=0; Pos<Errors.size(); Pos++)
+        C2PA_Error(Handler, Global, "C2PA validation failure, "+Errors[Pos]);
+    for (size_t Pos=0; Pos<Warnings.size(); Pos++)
+        C2PA_Warning(Handler, Global, "C2PA validation warning, "+Warnings[Pos]);
+
+    return !State.empty();
+}
 
 //***************************************************************************
 // History

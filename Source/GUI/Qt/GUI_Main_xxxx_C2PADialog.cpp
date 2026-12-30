@@ -617,7 +617,7 @@ QLabel* GUI_Main_xxxx_C2PADialog::Build_StatusBanner ()
     }
     else if (Status.compare(0, 5, "Valid")==0)
     {
-        Text=QString(QChar(0x26A0))+" "+tr("Signature is valid, but the signer is not in the trust list");
+        Text=QString(QChar(0x26A0))+" "+(Status.find("previous manifest")==string::npos?tr("Signature is valid, but the signer is not in the trust list"):tr("Signature is valid, but the signer of a previous manifest is not in the trust list"));
         Color=GUI_Colors::Warning();
     }
     else if (Status.compare(0, 7, "Invalid")==0)

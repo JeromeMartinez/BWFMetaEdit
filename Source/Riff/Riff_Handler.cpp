@@ -1490,8 +1490,7 @@ string Riff_Handler::Get_Internal(const string &Field)
             if (VerifyC2PA && !Chunks->Global->C2PA->state.empty())
             {
                 State=Chunks->Global->C2PA->state;
-                if (State=="Valid")
-                    Details="signer not trusted";
+                Details=Chunks->Global->C2PA->stateDetails;
             }
             #endif // defined(ENABLE_C2PA)
             if (!Chunks->Global->C2PA->File_Name.empty())

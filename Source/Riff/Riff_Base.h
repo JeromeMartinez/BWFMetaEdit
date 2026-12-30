@@ -398,7 +398,8 @@ public:
             bool present;
             Ztring File_Name; //External manifest, empty if the manifest is in the file
             #if defined(ENABLE_C2PA)
-            string state; //"Trusted", "Valid" (signer is not in the trust list), "Invalid", or empty if not verified
+            string state; //"Trusted", "Valid" (a signer is not in the trust list), "Invalid", or empty if not verified
+            string stateDetails; //What is not trusted
             string manifest;
             vector<string> validationErrors;
             vector<string> validationWarnings;
