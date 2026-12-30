@@ -2642,6 +2642,11 @@ void Core::Options_Update(handlers::iterator &Handler)
         Handler->second.Riff->C2PA_SignAlgorithm=C2PA_SignAlgorithm;
         Handler->second.Riff->C2PA_SignHash=C2PA_SignHash;
         Handler->second.Riff->C2PA_SignTA_URL=C2PA_SignTA_URL;
+        Handler->second.Riff->C2PA_SignIdentityCertificate=C2PA_SignIdentityCertificate;
+        Handler->second.Riff->C2PA_SignIdentityPrivateKey=C2PA_SignIdentityPrivateKey;
+        Handler->second.Riff->C2PA_SignIdentityCommand=C2PA_SignIdentityCommand;
+        Handler->second.Riff->C2PA_SignIdentityAlgorithm=C2PA_SignIdentityAlgorithm;
+        Handler->second.Riff->C2PA_SignIdentityRole=C2PA_SignIdentityRole;
         Handler->second.Riff->C2PA_UserAnchors=C2PA_UserAnchors;
         Handler->second.Riff->C2PA_TrustList=C2PA_TrustList;
         Handler->second.Riff->C2PA_TSATrustList=C2PA_TSATrustList;

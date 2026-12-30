@@ -65,6 +65,11 @@ public:
     void C2PA_SignAlgorithm_Set(const string &Value);
     void C2PA_SignHash_Set(const string &Value);
     void C2PA_SignTA_URL_Set(const string &Value);
+    void C2PA_SignIdentityCertificate_Set(const string &Value);
+    void C2PA_SignIdentityPrivateKey_Set(const string &Value);
+    void C2PA_SignIdentityCommand_Set(const string &Value);
+    void C2PA_SignIdentityAlgorithm_Set(const string &Value);
+    void C2PA_SignIdentityRole_Set(const string &Value);
     void C2PA_UserAnchors_Set(const string &Value);
     void C2PA_TrustList_Set(const string &Value);
     void C2PA_TSATrustList_Set(const string &Value);

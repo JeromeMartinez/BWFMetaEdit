@@ -215,7 +215,8 @@ std::string Help()
     ToDisplay<<"                        readable (HSM, key management service, encrypted file...). It receives the data"<<std::endl;
     ToDisplay<<"                        to sign (not its hash) in its standard input, and must write the signature"<<std::endl;
     ToDisplay<<"                        (binary) in its standard output. It is called twice per file if the metadata"<<std::endl;
-    ToDisplay<<"                        is modified, the first time for checking that signing is possible"<<std::endl;
+    ToDisplay<<"                        is modified or if there is an identity, the first time for checking that"<<std::endl;
+    ToDisplay<<"                        signing is possible"<<std::endl;
     ToDisplay<<"                        e.g. for es256: \"openssl dgst -sha256 -sign key.pem\""<<std::endl;
     ToDisplay<<"--C2PA-Sign-Algorithm=  Signing algorithm (e.g. es256)"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Hash=       Hash algorithm of the audio data and of the metadata in the manifest: sha256"<<std::endl;
@@ -244,6 +245,15 @@ std::string Help()
     ToDisplay<<"                        no action is declared (e.g. reason of the modification)"<<std::endl;
     ToDisplay<<"--C2PA-Sign-TA-URL=     RFC3161 timestamp authority URL. Without a timestamp, the signature is not valid"<<std::endl;
     ToDisplay<<"                        after the end of the certificate"<<std::endl;
+    ToDisplay<<"--C2PA-Sign-Identity-Certificate= Path to the PEM certificate (chain) of the person or the organization which"<<std::endl;
+    ToDisplay<<"                        confirms the content of the manifest, in addition to the signer (CAWG identity),"<<std::endl;
+    ToDisplay<<"                        e.g. a S/MIME certificate with a validated organization"<<std::endl;
+    ToDisplay<<"--C2PA-Sign-Identity-Key= , --C2PA-Sign-Identity-Command= , --C2PA-Sign-Identity-Algorithm="<<std::endl;
+    ToDisplay<<"                        Same as --C2PA-Sign-Key= , --C2PA-Sign-Command= and --C2PA-Sign-Algorithm= , for this"<<std::endl;
+    ToDisplay<<"                        certificate"<<std::endl;
+    ToDisplay<<"--C2PA-Sign-Identity-Role= Role of this person or organization: creator, contributor, editor, producer,"<<std::endl;
+    ToDisplay<<"                        publisher, sponsor, translator, or a specific name starting with an Internet domain"<<std::endl;
+    ToDisplay<<"                        name (e.g. org.example.archive)"<<std::endl;
     ToDisplay<<"--C2PA-User-Anchors=    Path to a PEM bundle of additional trust anchor root certificates (signers,"<<std::endl;
     ToDisplay<<"                        timestamp authorities and identities), used when verifying signatures (e.g. for"<<std::endl;
     ToDisplay<<"                        a private/test CA)"<<std::endl;

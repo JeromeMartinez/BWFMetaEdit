@@ -159,6 +159,11 @@ public:
     string          C2PA_SignAlgorithm;
     string          C2PA_SignHash; //Hash algorithm of the content of the manifest, sha256 if empty
     string          C2PA_SignTA_URL;
+    string          C2PA_SignIdentityCertificate; //Person or organization which confirms the content of the manifest, in addition to the signer
+    string          C2PA_SignIdentityPrivateKey;
+    string          C2PA_SignIdentityCommand;
+    string          C2PA_SignIdentityAlgorithm;
+    string          C2PA_SignIdentityRole;
     string          C2PA_UserAnchors;
     string          C2PA_TrustList; //Signers, replaces the built-in list if not empty
     string          C2PA_TSATrustList; //Timestamp authorities, replaces the built-in list if not empty

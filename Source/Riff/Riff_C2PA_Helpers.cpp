@@ -86,6 +86,7 @@ static decltype(&c2pa_builder_from_context)     p_c2pa_builder_from_context=NULL
 static decltype(&c2pa_builder_with_definition)  p_c2pa_builder_with_definition=NULL;
 static decltype(&c2pa_signer_from_info)         p_c2pa_signer_from_info=NULL;
 static decltype(&c2pa_signer_create)            p_c2pa_signer_create=NULL;
+static decltype(&c2pa_identity_signer_create)   p_c2pa_identity_signer_create=NULL;
 static decltype(&c2pa_builder_sign)             p_c2pa_builder_sign=NULL;
 static decltype(&c2pa_builder_add_ingredient_from_stream) p_c2pa_builder_add_ingredient_from_stream=NULL;
 static decltype(&c2pa_builder_add_resource) p_c2pa_builder_add_resource=NULL;
@@ -111,6 +112,7 @@ static decltype(&c2pa_builder_sign_embeddable) p_c2pa_builder_sign_embeddable=NU
 #define c2pa_builder_with_definition            p_c2pa_builder_with_definition
 #define c2pa_signer_from_info                   p_c2pa_signer_from_info
 #define c2pa_signer_create                      p_c2pa_signer_create
+#define c2pa_identity_signer_create             p_c2pa_identity_signer_create
 #define c2pa_builder_sign                       p_c2pa_builder_sign
 #define c2pa_builder_add_ingredient_from_stream p_c2pa_builder_add_ingredient_from_stream
 #define c2pa_builder_add_resource               p_c2pa_builder_add_resource
@@ -170,6 +172,7 @@ bool C2PA_Load()
     C2PA_SYM(c2pa_builder_with_definition)
     C2PA_SYM(c2pa_signer_from_info)
     C2PA_SYM(c2pa_signer_create)
+    C2PA_SYM(c2pa_identity_signer_create)
     C2PA_SYM(c2pa_builder_sign)
     C2PA_SYM(c2pa_builder_add_ingredient_from_stream)
     C2PA_SYM(c2pa_builder_add_resource)
@@ -217,6 +220,7 @@ void C2PA_Unload()
     p_c2pa_builder_with_definition=NULL;
     p_c2pa_signer_from_info=NULL;
     p_c2pa_signer_create=NULL;
+    p_c2pa_identity_signer_create=NULL;
     p_c2pa_builder_sign=NULL;
     p_c2pa_builder_add_ingredient_from_stream=NULL;
     p_c2pa_builder_add_resource=NULL;
@@ -426,7 +430,7 @@ static string C2PA_LastError()
         ToReturn=C2PA_CommandIssue;
         C2PA_CommandIssue.clear();
     }
-    return ToReturn;
+    return ToReturn.empty()?"unknown error":ToReturn;
 }
 
 //---------------------------------------------------------------------------
@@ -535,8 +539,24 @@ static string C2PA_Parameter(const char* Name, const vector<string>& List)
 }
 
 //---------------------------------------------------------------------------
-//Checks the action declared by the user, a standard action relevant for audio or a specific one, starting with an
-//Internet domain name (e.g. org.example.action). Returns the issue, or an empty string if there is no issue
+//Name which is not in the standard, it must start with an Internet domain name (e.g. org.example.action)
+static bool C2PA_IsSpecificName(const string& Name)
+{
+    bool IsStart=true; //Start of a component
+    for (size_t Pos=0; Pos<Name.size(); Pos++)
+    {
+        char C=Name[Pos];
+        bool IsAlphaNumeric=(C>='0' && C<='9') || (C>='A' && C<='Z') || (C>='a' && C<='z');
+        if (!IsAlphaNumeric && (IsStart || (C!='.' && C!='-' && C!='_')))
+            return false;
+        IsStart=C=='.';
+    }
+    return !IsStart && Name.find('.')!=string::npos;
+}
+
+//---------------------------------------------------------------------------
+//Checks the action declared by the user, a standard action relevant for audio or a specific one
+//Returns the issue, or an empty string if there is no issue
 static string C2PA_Action_Check(const string& Name, const string& SourceType)
 {
     static const struct
@@ -567,17 +587,18 @@ static string C2PA_Action_Check(const string& Name, const string& SourceType)
         if (Name==Actions[Pos].Name)
             return (Actions[Pos].NeedsSourceType && SourceType.empty())?"the action "+Name+" needs a digital source type (see --C2PA-Sign-Source-Type=)":string();
 
-    bool IsValid=Name.compare(0, 5, "c2pa.") && Name.find('.')!=string::npos;
-    bool IsStart=true; //Start of a component
-    for (size_t Pos=0; Pos<Name.size(); Pos++)
-    {
-        char C=Name[Pos];
-        bool IsAlphaNumeric=(C>='0' && C<='9') || (C>='A' && C<='Z') || (C>='a' && C<='z');
-        if (!IsAlphaNumeric && (IsStart || (C!='.' && C!='-' && C!='_')))
-            IsValid=false;
-        IsStart=C=='.';
-    }
-    return (IsValid && !IsStart)?string():"the action "+Name+" can not be declared alone, expected a standard action relevant for audio (e.g. c2pa.edited) or a name starting with an Internet domain name (e.g. org.example.action)";
+    return (Name.compare(0, 5, "c2pa.") && C2PA_IsSpecificName(Name))?string():"the action "+Name+" can not be declared alone, expected a standard action relevant for audio (e.g. c2pa.edited) or a name starting with an Internet domain name (e.g. org.example.action)";
+}
+
+//---------------------------------------------------------------------------
+//Full name of the role of a person or of an organization, from this name or its short form. Empty if unknown
+static string C2PA_IdentityRole(const string& Value)
+{
+    static const char* const Roles[]={"cawg.creator", "cawg.contributor", "cawg.editor", "cawg.producer", "cawg.publisher", "cawg.sponsor", "cawg.translator"};
+    for (size_t Pos=0; Pos<sizeof(Roles)/sizeof(*Roles); Pos++)
+        if (Value==Roles[Pos] || Value==Roles[Pos]+5)
+            return Roles[Pos];
+    return (Value.compare(0, 5, "cawg.") && C2PA_IsSpecificName(Value))?Value:string();
 }
 
 //---------------------------------------------------------------------------
@@ -1692,9 +1713,10 @@ static const char* const C2PA_Ingredient_Manifest="net.mediaarea.source.c2pa";
 //does not permit something else)
 struct C2PA_Definition
 {
-    string  Json;
-    bool    HasOrigin;          //The user already states how the content starts (created, opened, or parent ingredient)
-    bool    HasIngredients;     //The user provides ingredients
+    string          Json;
+    vector<string>  Labels;             //Assertions which may be in the signed manifest, for the identity
+    bool            HasOrigin;          //The user already states how the content starts (created, opened, or parent ingredient)
+    bool            HasIngredients;     //The user provides ingredients
 
     C2PA_Definition() : HasOrigin(false), HasIngredients(false) {}
 
@@ -1821,6 +1843,7 @@ struct C2PA_Definition
             Fields.push_back(make_pair(string("hash_alg"), '"'+Hash+'"'));
         }
         Json=Json_Write(Root, Fields);
+        Labels_Set();
 
         return string();
     }
@@ -1835,6 +1858,26 @@ struct C2PA_Definition
     }
 
 private:
+    //Several assertions with the same label have a number, actions and ingredients are converted to the last version by the library
+    void Labels_Set()
+    {
+        static const char* const Actions="c2pa.actions.v2";
+        static const char* const Ingredient="c2pa.ingredient.v3";
+        json_document Document(Json);
+        map<string, size_t> Counts;
+        Counts[Ingredient]=1; //It may be added later
+        for (json_array_element_s* Item=Json_FirstItem(Json_Find(Document.Root, "ingredients")); Item; Item=Item->next)
+            Counts[Ingredient]++;
+        for (json_array_element_s* Item=Json_FirstItem(Json_Find(Document.Root, "assertions")); Item; Item=Item->next)
+        {
+            string Label=Json_Text(Json_Find(Item->value, "label"));
+            Counts[Label.compare(0, 12, Actions, 12)?Label:Actions]++;
+        }
+        for (map<string, size_t>::const_iterator Count=Counts.begin(); Count!=Counts.end(); ++Count)
+            for (size_t Pos=0; Pos<Count->second; Pos++)
+                Labels.push_back(Pos?(Count->first+"__"+Ztring::ToZtring(Pos).To_UTF8()):Count->first);
+    }
+
     static json_array_s* Array_Get(json_value_s* Value, const char* Name)
     {
         json_value_s* Array=Json_Find(Value, Name);
@@ -2050,10 +2093,10 @@ static string C2PA_CommandRun(const string& Command, const string& Input, string
 }
 
 //---------------------------------------------------------------------------
-static intptr_t C2PA_CommandCallback(const void* Context, const unsigned char* Data, uintptr_t Size, unsigned char* Signature, uintptr_t Signature_Size_Max)
+static intptr_t C2PA_CommandCallback(const void* Command, const unsigned char* Data, uintptr_t Size, unsigned char* Signature, uintptr_t Signature_Size_Max)
 {
     string Output;
-    C2PA_CommandIssue=C2PA_CommandRun(((const Riff_Handler*)Context)->C2PA_SignCommand, string((const char*)Data, Size), Output);
+    C2PA_CommandIssue=C2PA_CommandRun(*(const string*)Command, string((const char*)Data, Size), Output);
     if (C2PA_CommandIssue.empty() && Output.size()>Signature_Size_Max)
         C2PA_CommandIssue="the signing command provides something else than a signature";
     if (!C2PA_CommandIssue.empty())
@@ -2063,9 +2106,10 @@ static intptr_t C2PA_CommandCallback(const void* Context, const unsigned char* D
 }
 
 //---------------------------------------------------------------------------
-static C2paSigner* C2PA_SignerNew(Riff_Handler* Handler, const string& TA_URL)
+//Command: it is used by the signer, so it must not be deleted before the signer
+static C2paSigner* C2PA_SignerNew(const string& Certificate, const string& PrivateKey, const string& Command, const string& Algorithm, const string& TA_URL)
 {
-    if (!Handler->C2PA_SignCommand.empty())
+    if (!Command.empty())
     {
         static const struct
         {
@@ -2082,26 +2126,103 @@ static C2paSigner* C2PA_SignerNew(Riff_Handler* Handler, const string& TA_URL)
             {"ps512",   Ps512},
             {"ed25519", Ed25519},
         };
-        string Name=Ztring().From_UTF8(Handler->C2PA_SignAlgorithm).MakeLowerCase().To_UTF8();
+        string Name=Ztring().From_UTF8(Algorithm).MakeLowerCase().To_UTF8();
         for (size_t Pos=0; Pos<sizeof(Algorithms)/sizeof(*Algorithms); Pos++)
             if (Name==Algorithms[Pos].Name)
-                return c2pa_signer_create(Handler, C2PA_CommandCallback, Algorithms[Pos].Value, Handler->C2PA_SignCertificate.c_str(), TA_URL.empty()?NULL:TA_URL.c_str());
-        C2PA_CommandIssue="unknown algorithm "+Handler->C2PA_SignAlgorithm;
+                return c2pa_signer_create(&Command, C2PA_CommandCallback, Algorithms[Pos].Value, Certificate.c_str(), TA_URL.empty()?NULL:TA_URL.c_str());
+        C2PA_CommandIssue="unknown algorithm "+Algorithm;
         return NULL;
     }
 
     C2paSignerInfo SignerInfo;
-    SignerInfo.alg=Handler->C2PA_SignAlgorithm.c_str();
-    SignerInfo.sign_cert=Handler->C2PA_SignCertificate.c_str();
-    SignerInfo.private_key=Handler->C2PA_SignPrivateKey.c_str();
+    SignerInfo.alg=Algorithm.c_str();
+    SignerInfo.sign_cert=Certificate.c_str();
+    SignerInfo.private_key=PrivateKey.c_str();
     SignerInfo.ta_url=TA_URL.empty()?NULL:TA_URL.c_str();
     return c2pa_signer_from_info(&SignerInfo);
 }
 
 //---------------------------------------------------------------------------
-//Signs a small WAV file in memory, for checking the certificate, the private key and the content of the manifest.
+//Labels: assertions confirmed by the person or the organization whose identity is added, if there is one
+static C2paSigner* C2PA_SignerNew(const Riff_Handler* Handler, const string& TA_URL, const vector<string>& Labels)
+{
+    C2paSigner* Signer=C2PA_SignerNew(Handler->C2PA_SignCertificate, Handler->C2PA_SignPrivateKey, Handler->C2PA_SignCommand, Handler->C2PA_SignAlgorithm, TA_URL);
+    if (!Signer || Handler->C2PA_SignIdentityCertificate.empty())
+        return Signer;
+
+    //The timestamp of the manifest is also valid for the identity
+    C2paSigner* Identity=C2PA_SignerNew(Handler->C2PA_SignIdentityCertificate, Handler->C2PA_SignIdentityPrivateKey, Handler->C2PA_SignIdentityCommand, Handler->C2PA_SignIdentityAlgorithm, string());
+    if (!Identity)
+    {
+        c2pa_free(Signer);
+        return NULL;
+    }
+    vector<const char*> Assertions;
+    for (size_t Pos=0; Pos<Labels.size(); Pos++)
+        Assertions.push_back(Labels[Pos].c_str());
+    Assertions.push_back(NULL);
+    string Role=C2PA_IdentityRole(Handler->C2PA_SignIdentityRole);
+    const char* Roles[]={Role.empty()?NULL:Role.c_str(), NULL};
+    return c2pa_identity_signer_create(Signer, Identity, &Assertions[0], Roles); //Both signers belong to the returned one
+}
+
+//---------------------------------------------------------------------------
+//Verifies a file. The stream is released
+//Returns the result (JSON content), or an empty string if there is an issue
+static string C2PA_VerificationGet(Riff_Handler* Handler, C2paStream* Stream, const string& ExternalData, string& Issue)
+{
+    string ToReturn;
+    C2paContext* Context=C2PA_ContextNew(Handler);
+    C2paReader* Reader=(Context && Stream)?C2PA_ReaderNew(Context, Stream, ExternalData):NULL;
+    if (Reader)
+    {
+        char* Json=c2pa_reader_detailed_json(Reader);
+        if (Json)
+        {
+            ToReturn=Json;
+            c2pa_free(Json);
+        }
+        c2pa_free(Reader);
+    }
+    if (ToReturn.empty())
+        Issue=C2PA_LastError();
+    if (Stream)
+        c2pa_release_stream(Stream);
+    if (Context)
+        c2pa_free(Context);
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+//Checks the identity in a signed file, the library does not check it when signing
+//Returns the issue, or an empty string if there is no issue
+static string C2PA_IdentityCheck(Riff_Handler* Handler, C2paStream* Stream)
+{
+    string Issue;
+    json_document Document(C2PA_VerificationGet(Handler, Stream, string(), Issue));
+    if (!Issue.empty())
+        return Issue;
+    string Manifest=Json_Text(Json_Find(Document.Root, "active_manifest"));
+    json_value_s* Results=Json_Find(Json_Find(Document.Root, "validation_results"), "activeManifest");
+    for (json_array_element_s* Item=Json_FirstItem(Json_Find(Results, "failure")); Item; Item=Item->next)
+    {
+        string Code=Json_Text(Json_Find(Item->value, "code"));
+        if (C2PA_IsIdentity(Code, Item->value) && C2PA_ManifestLabel(Item->value)==Manifest && Code.substr(Code.rfind('.')+1)!="untrusted") //The trust list may be not provided
+            return "the identity is not valid, "+Json_Text(Json_Find(Item->value, "explanation"));
+    }
+    c2pa_identities Identities;
+    Identities.AddAll(Results);
+    const char* Identity_Issue=Identities.Issue(Manifest, Json_Find(Json_Find(Json_Find(Document.Root, "manifests"), Manifest.c_str()), "assertion_store"), 1);
+    if (!Identities.Manifests.count(Manifest) || (Identity_Issue && !strcmp(Identity_Issue, "not valid")))
+        return "the identity is not valid, its certificate and its private key do not correspond or are not usable";
+    return string();
+}
+
+//---------------------------------------------------------------------------
+//Signs a small WAV file in memory, for checking the certificates, the private keys and the content of the manifest.
 //The timestamp authority is not requested, in order to not have 2 requests per file
-static bool C2PA_SignTrial(Riff_Handler* Handler, C2paBuilder* Builder)
+//Returns the issue, or an empty string if there is no issue
+static string C2PA_SignTrial(Riff_Handler* Handler, C2paBuilder* Builder, const vector<string>& Labels)
 {
     static const unsigned char Wav[]=
     {
@@ -2114,14 +2235,18 @@ static bool C2PA_SignTrial(Riff_Handler* Handler, C2paBuilder* Builder)
     Source.Pos=0;
     Dest.Pos=0;
 
-    C2paSigner* Signer=C2PA_SignerNew(Handler, string());
+    C2paSigner* Signer=C2PA_SignerNew(Handler, string(), Labels);
     if (!Signer)
-        return false;
+        return C2PA_LastError();
     int64_t Result=C2PA_BuilderSign(Builder, Signer,
         c2pa_create_stream(reinterpret_cast<StreamContext*>(&Source), C2PA_MemoryReadCallback, C2PA_MemorySeekCallback, C2PA_MemoryWriteCallback, C2PA_MemoryFlushCallback),
         c2pa_create_stream(reinterpret_cast<StreamContext*>(&Dest), C2PA_MemoryReadCallback, C2PA_MemorySeekCallback, C2PA_MemoryWriteCallback, C2PA_MemoryFlushCallback));
+    string Issue=Result<0?C2PA_LastError():string();
     c2pa_free(Signer);
-    return Result>=0;
+    if (Result<0 || Handler->C2PA_SignIdentityCertificate.empty())
+        return Issue;
+    Dest.Pos=0;
+    return C2PA_IdentityCheck(Handler, c2pa_create_stream(reinterpret_cast<StreamContext*>(&Dest), C2PA_MemoryReadCallback, C2PA_MemorySeekCallback, NULL, NULL));
 }
 
 //---------------------------------------------------------------------------
@@ -2133,29 +2258,9 @@ static string C2PA_ExternalGet(Riff_Handler* Handler, Riff_Base::global* Global,
     if (!C2PA_FileRead(Global->C2PA->File_Name, Data))
         return "unable to read the external manifest "+Name;
 
-    string Json;
-    C2paContext* Context=C2PA_ContextNew(Handler);
-    C2paStream* Stream=Context?c2pa_create_stream(reinterpret_cast<StreamContext*>(&Source), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL):NULL;
-    if (Stream)
-    {
-        C2paReader* Reader=C2PA_ReaderNew(Context, Stream, Data);
-        if (Reader)
-        {
-            char* DetailedJson=c2pa_reader_detailed_json(Reader);
-            if (DetailedJson)
-            {
-                Json=DetailedJson;
-                c2pa_free(DetailedJson);
-            }
-            c2pa_free(Reader);
-        }
-        c2pa_release_stream(Stream);
-    }
-    string Error=Json.empty()?C2PA_LastError():string();
-    if (Context)
-        c2pa_free(Context);
+    string Error;
+    json_document Document(C2PA_VerificationGet(Handler, c2pa_create_stream(reinterpret_cast<StreamContext*>(&Source), C2PA_ReadCallback, C2PA_SeekCallback, NULL, NULL), Data, Error));
     rewind(Source.F);
-    json_document Document(Json);
     json_value_s* Results=Json_Find(Document.Root, "validation_results");
     if (!Results)
         return "unable to read the external manifest "+Name+": "+Error;
@@ -2223,6 +2328,17 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, Rif
     if (Handler->C2PA_SignAlgorithm.empty() || Handler->C2PA_SignCertificate.empty() || (Handler->C2PA_SignPrivateKey.empty() && Handler->C2PA_SignCommand.empty()))
     {
         C2PA_Error(Handler, Global, "C2PA signing, missing algorithm, certificate or private key (see --C2PA-Sign-Algorithm=, --C2PA-Sign-Certificate=, and --C2PA-Sign-Key= or --C2PA-Sign-Command=)");
+        return false;
+    }
+    bool HasIdentityKey=!Handler->C2PA_SignIdentityPrivateKey.empty() || !Handler->C2PA_SignIdentityCommand.empty();
+    if (Handler->C2PA_SignIdentityCertificate.empty()?(HasIdentityKey || !Handler->C2PA_SignIdentityRole.empty()):(!HasIdentityKey || Handler->C2PA_SignIdentityAlgorithm.empty()))
+    {
+        C2PA_Error(Handler, Global, "C2PA signing, missing algorithm, certificate or private key of the identity (see --C2PA-Sign-Identity-Algorithm=, --C2PA-Sign-Identity-Certificate=, and --C2PA-Sign-Identity-Key= or --C2PA-Sign-Identity-Command=)");
+        return false;
+    }
+    if (!Handler->C2PA_SignIdentityRole.empty() && C2PA_IdentityRole(Handler->C2PA_SignIdentityRole).empty())
+    {
+        C2PA_Error(Handler, Global, "C2PA signing, the role "+Handler->C2PA_SignIdentityRole+" of the identity is unknown, expected creator, contributor, editor, producer, publisher, sponsor, translator, or a specific name starting with an Internet domain name (e.g. org.example.archive)");
         return false;
     }
 
@@ -2313,7 +2429,7 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, Rif
     if (Global->C2PA && (Definition.HasOrigin || Parent))
         C2PA_Warning(Handler, Global, "C2PA signing, the history of the existing manifest is not kept because another origin of the content is stated");
 
-    Signer=C2PA_SignerNew(Handler, Handler->C2PA_SignTA_URL);
+    Signer=C2PA_SignerNew(Handler, Handler->C2PA_SignTA_URL, Definition.Labels);
     bool HasSigner=Signer!=NULL;
     if (HasSigner)
     {
@@ -2353,10 +2469,12 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, Rif
         return false;
     }
 
-    //Without other modifications there is no need of a trial, the file is replaced only if signing is successful
-    if (IsModified && !C2PA_SignTrial(Handler, Builder))
+    //Without other modifications there is no need of a trial, the file is replaced only if signing is successful,
+    //except for the identity which must be checked
+    Issue=IsModified || !Handler->C2PA_SignIdentityCertificate.empty()?C2PA_SignTrial(Handler, Builder, Definition.Labels):string();
+    if (!Issue.empty())
     {
-        C2PA_Error(Handler, Global, Failure_Get(false, C2PA_LastError()));
+        C2PA_Error(Handler, Global, Failure_Get(false, Issue));
         return false;
     }
 

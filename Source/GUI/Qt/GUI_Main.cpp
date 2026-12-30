@@ -605,6 +605,41 @@ void GUI_Main::C2PA_SignTA_URL_Set(const string &Value)
 }
 
 //---------------------------------------------------------------------------
+void GUI_Main::C2PA_SignIdentityCertificate_Set(const string &Value)
+{
+    C->C2PA_SignIdentityCertificate=Value;
+    C->Menu_File_Options_Update();
+}
+
+//---------------------------------------------------------------------------
+void GUI_Main::C2PA_SignIdentityPrivateKey_Set(const string &Value)
+{
+    C->C2PA_SignIdentityPrivateKey=Value;
+    C->Menu_File_Options_Update();
+}
+
+//---------------------------------------------------------------------------
+void GUI_Main::C2PA_SignIdentityCommand_Set(const string &Value)
+{
+    C->C2PA_SignIdentityCommand=Value;
+    C->Menu_File_Options_Update();
+}
+
+//---------------------------------------------------------------------------
+void GUI_Main::C2PA_SignIdentityAlgorithm_Set(const string &Value)
+{
+    C->C2PA_SignIdentityAlgorithm=Value;
+    C->Menu_File_Options_Update();
+}
+
+//---------------------------------------------------------------------------
+void GUI_Main::C2PA_SignIdentityRole_Set(const string &Value)
+{
+    C->C2PA_SignIdentityRole=Value;
+    C->Menu_File_Options_Update();
+}
+
+//---------------------------------------------------------------------------
 void GUI_Main::C2PA_UserAnchors_Set(const string &Value)
 {
     C->C2PA_UserAnchors=Value;

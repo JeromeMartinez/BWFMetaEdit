@@ -226,6 +226,9 @@ private:
     #if defined(ENABLE_C2PA)
     void OnC2PA_SignCertificate_BrowseClicked(bool Checked);
     void OnC2PA_SignPrivateKey_BrowseClicked(bool Checked);
+    void OnC2PA_SignIdentityCertificate_BrowseClicked(bool Checked);
+    void OnC2PA_SignIdentityPrivateKey_BrowseClicked(bool Checked);
+    void OnC2PA_SignIdentity_ResetClicked(bool Checked);
     void OnC2PA_UserAnchors_BrowseClicked(bool Checked);
     void OnC2PA_TrustList_BrowseClicked(bool Checked);
     void OnC2PA_TSATrustList_BrowseClicked(bool Checked);
@@ -238,6 +241,7 @@ private:
     void Create();
     void LoadOriginalConfig();
     #if defined(ENABLE_C2PA)
+    bool C2PA_File_Open(QLineEdit* Path, const char* Filter, std::string &Content);
     bool C2PA_Certificates_Open(QLineEdit* Path, std::string &Content);
     #endif // defined(ENABLE_C2PA)
     std::string ConfigDirectory_Get();
@@ -277,6 +281,14 @@ private:
     QComboBox*      C2PA_SignAlgorithm_Combo;
     QComboBox*      C2PA_SignHash_Combo;
     QLineEdit*      C2PA_SignTA_URL_Edit;
+    QLineEdit*      C2PA_SignIdentityCertificate_Path;
+    QPushButton*    C2PA_SignIdentityCertificate_Browse;
+    QLineEdit*      C2PA_SignIdentityPrivateKey_Path;
+    QPushButton*    C2PA_SignIdentityPrivateKey_Browse;
+    QLineEdit*      C2PA_SignIdentityCommand_Edit;
+    QComboBox*      C2PA_SignIdentityAlgorithm_Combo;
+    QComboBox*      C2PA_SignIdentityRole_Combo;
+    QPushButton*    C2PA_SignIdentity_Reset;
     QLineEdit*      C2PA_UserAnchors_Path;
     QPushButton*    C2PA_UserAnchors_Browse;
     QLineEdit*      C2PA_TrustList_Path;

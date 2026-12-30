@@ -205,6 +205,11 @@ int Parse(Core &C, string &Argument)
     OPTION("--c2pa-sign-algorithm=",                        C2PA_Sign_Algorithm)
     OPTION("--c2pa-sign-hash=",                             C2PA_Sign_Hash)
     OPTION("--c2pa-sign-ta-url=",                           C2PA_Sign_TA_URL)
+    OPTION("--c2pa-sign-identity-certificate=",             C2PA_Sign_Identity_Certificate)
+    OPTION("--c2pa-sign-identity-key=",                     C2PA_Sign_Identity_Key)
+    OPTION("--c2pa-sign-identity-command=",                 C2PA_Sign_Identity_Command)
+    OPTION("--c2pa-sign-identity-algorithm=",               C2PA_Sign_Identity_Algorithm)
+    OPTION("--c2pa-sign-identity-role=",                    C2PA_Sign_Identity_Role)
     OPTION("--c2pa-user-anchors=",                          C2PA_UserAnchors)
     OPTION("--c2pa-trust-list=",                            C2PA_TrustList)
     OPTION("--c2pa-tsa-trust-list=",                        C2PA_TSATrustList)
@@ -1271,6 +1276,82 @@ CL_OPTION(C2PA_Sign_TA_URL)
 
     //Form : --c2pa-sign-ta-url=(Value)
     C.C2PA_SignTA_URL.assign(Argument, 19, std::string::npos);
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign_Identity_Certificate)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --c2pa-sign-identity-certificate=(FileName)
+    string FileName=string().assign(Argument, 33, std::string::npos);
+
+    string Content;
+    if (!ReadWholeFile(FileName, Content))
+    {
+        std::cerr<<"Unable to read the C2PA identity certificate: "<<FileName<<std::endl;
+        return 1;
+    }
+    C.C2PA_SignIdentityCertificate.assign(Content);
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign_Identity_Key)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --c2pa-sign-identity-key=(FileName)
+    string FileName=string().assign(Argument, 25, std::string::npos);
+
+    string Content;
+    if (!ReadWholeFile(FileName, Content))
+    {
+        std::cerr<<"Unable to read the C2PA identity private key: "<<FileName<<std::endl;
+        return 1;
+    }
+    C.C2PA_SignIdentityPrivateKey.assign(Content);
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign_Identity_Command)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --c2pa-sign-identity-command=(Value)
+    C.C2PA_SignIdentityCommand.assign(Argument, 29, std::string::npos);
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign_Identity_Algorithm)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --c2pa-sign-identity-algorithm=(Value)
+    C.C2PA_SignIdentityAlgorithm.assign(Argument, 31, std::string::npos);
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign_Identity_Role)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --c2pa-sign-identity-role=(Value)
+    C.C2PA_SignIdentityRole.assign(Argument, 26, std::string::npos);
 
     return -2; //Continue
 }

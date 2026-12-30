@@ -63,4 +63,4 @@ AM_CXXFLAGS = -std=c++11
 
 AM_TESTS_FD_REDIRECT = 9>&2
 
-TESTS = test/version.sh test/metadata.sh test/overwrite.sh test/null.sh test/gap.sh test/xmloutput.sh test/bw64.sh test/attributes.sh test/c2pa.sh test/c2pa_sign.sh test/c2pa_manifest.sh test/c2pa_sidecar.sh test/c2pa_history.sh test/c2pa_timestamp.sh test/c2pa_parent.sh
+TESTS = test/version.sh test/metadata.sh test/overwrite.sh test/null.sh test/gap.sh test/xmloutput.sh test/bw64.sh test/attributes.sh test/c2pa.sh test/c2pa_sign.sh test/c2pa_manifest.sh test/c2pa_sidecar.sh test/c2pa_history.sh test/c2pa_timestamp.sh test/c2pa_parent.sh test/c2pa_identity.sh
