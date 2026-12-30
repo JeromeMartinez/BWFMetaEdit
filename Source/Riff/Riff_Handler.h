@@ -183,7 +183,7 @@ private:
     //---------------------------------------------------------------------------
     //Helpers - Internal
     bool      Open_Internal              (const string &FileName);
-    bool      Save_End                   ();
+    bool      Save_End                   (const string &C2PA_Warning);
     string    Get_Internal               (const string &Field);
     bool      Set_Internal               (const string &Field, const string &Value, rules Rules);
     bool      Remove_Internal            (const string &Field);

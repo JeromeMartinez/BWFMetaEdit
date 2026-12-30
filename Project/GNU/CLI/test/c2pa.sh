@@ -77,7 +77,8 @@ check_failure || error "${test}/reject" "modification accepted"
 cmp -s "${signed}" "${test}/reject.wav" || error "${test}/reject" "file modified"
 
 # modification without signing again, then signing again
-run_bwfmetaedit --IART="other" "${test}/reject.wav"
+run_bwfmetaedit -v --IART="other" "${test}/reject.wav"
+contains "the existing manifest is no longer valid" "${cmd_stderr}" || error "${test}/modified" "no warning about the signature: ${cmd_stderr}"
 run_bwfmetaedit --C2PA-Verify ${anchors} --out-tech "${test}/reject.wav"
 expect_status "modified" "Invalid"
 run_bwfmetaedit ${sign} "${test}/reject.wav"

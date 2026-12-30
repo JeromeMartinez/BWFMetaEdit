@@ -1072,7 +1072,7 @@ bool Riff_Handler::Save()
 
         //The signed file is directly created from the original file, which is not modified in case of issue
         if (IsSignedOnly)
-            return Signing.Sign(this, Chunks->Global) && Save_End();
+            return Signing.Sign(this, Chunks->Global) && Save_End(string());
     }
     #endif // defined(ENABLE_C2PA)
 
@@ -1332,20 +1332,23 @@ bool Riff_Handler::Save()
     if (WasModified)
         Information<<(Chunks?Chunks->Global->File_Name.To_UTF8():"")<<": Is modified"<<endl;
 
+    string C2PA_Warning="C2PA, the file is modified without a new signature, the existing manifest is no longer valid";
     #if defined(ENABLE_C2PA)
     //C2PA signing (on the just-written file, closed here to ensure no lock remains, before it is reopened below)
     if (!C2PA_SignManifestJson.empty())
     {
         Chunks->Global->In.Close();
         Signing.Sign(this, Chunks->Global);
+        C2PA_Warning.clear();
     }
     #endif // defined(ENABLE_C2PA)
 
-    return Save_End();
+    return Save_End(C2PA_Warning);
 }
 
 //---------------------------------------------------------------------------
-bool Riff_Handler::Save_End()
+//C2PA_Warning: displayed if there is a manifest
+bool Riff_Handler::Save_End(const string &C2PA_Warning)
 {
     #if defined(ENABLE_C2PA)
     //One-shot: the manifest is consumed by this Save(), whatever the outcome
@@ -1360,6 +1363,11 @@ bool Riff_Handler::Save_End()
         Errors<<FileName<<": WARNING, the resulting file can not be validated, file may be CORRUPTED"<<endl;
         PerFile_Error<<"WARNING, the resulting file can not be validated, file may be CORRUPTED"<<endl;
         return false;
+    }
+    if (!C2PA_Warning.empty() && Chunks->Global->C2PA)
+    {
+        Warnings<<FileName<<": "<<C2PA_Warning<<endl;
+        PerFile_Warning<<C2PA_Warning<<endl;
     }
 
     CriticalSectionLocker(Chunks->Global->CS);
