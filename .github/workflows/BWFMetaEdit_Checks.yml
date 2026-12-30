@@ -7,6 +7,7 @@ jobs:
     strategy:
       matrix:
         os: [ubuntu-latest, macos-latest]
+        c2pa: ['no', dynamic]
         exclude:
           # macOS jobs disabled: not enough macOS runners at GitHub (remove this entry for enabling them again)
           - os: macos-latest
@@ -26,11 +27,34 @@ jobs:
           if [ "$RUNNER_OS" == "macOS" ]; then
             brew install automake qt ffmpeg
           fi
+      - name: C2PA library version
+        if: matrix.c2pa != 'no'
+        run: |
+          echo "C2PA_KEY=c2pa-${RUNNER_OS}-${RUNNER_ARCH}-$(git rev-parse HEAD:Source/ThirdParty/c2pa-rs)" >> "$GITHUB_ENV"
+          echo "C2PA_DIR=${GITHUB_WORKSPACE}/Source/ThirdParty/c2pa-rs/target/release" >> "$GITHUB_ENV"
+      - name: C2PA library cache
+        if: matrix.c2pa != 'no'
+        id: c2pa
+        uses: actions/cache@v5
+        with:
+          path: |
+            Source/ThirdParty/c2pa-rs/target/release/c2pa.h
+            Source/ThirdParty/c2pa-rs/target/release/libc2pa_c.*
+          key: ${{ env.C2PA_KEY }}
+      - name: C2PA library build
+        if: matrix.c2pa != 'no' && steps.c2pa.outputs.cache-hit != 'true'
+        run: |
+          git submodule update --init --depth 1 Source/ThirdParty/c2pa-rs
+          cd Source/ThirdParty/c2pa-rs
+          cargo build --release --locked -p c2pa-c-ffi --no-default-features --features "rust_native_crypto, http, file_io"
+          if [ -e target/release/build/c2pa.h ]; then # newer versions of Cargo write c2pa.h in the build directory
+            cp target/release/build/c2pa.h target/release/
+          fi
       - name: Configure
         run: |
           cd Project/GNU/CLI
           autoreconf -if
-          ./configure
+          ./configure --enable-c2pa=${{ matrix.c2pa }}
       - name: Build
         run: |
           cd Project/GNU/CLI
@@ -38,14 +62,24 @@ jobs:
       - name: Check
         run: |
           cd Project/GNU/CLI
+          if [ "${{ matrix.c2pa }}" != "no" ]; then
+            export LD_LIBRARY_PATH="$C2PA_DIR" DYLD_LIBRARY_PATH="$C2PA_DIR"
+          fi
           make check
+          if [ "${{ matrix.c2pa }}" != "no" ]; then
+            grep ':test-result: PASS' test/c2pa.sh.trs # must not be skipped
+          fi
       - name: Configure GUI
         run: |
           cd Project/QtCreator
           if [ "$RUNNER_OS" == "macOS" ]; then
             sed -i '' 's|QMAKE_APPLE_DEVICE_ARCHS|# QMAKE_APPLE_DEVICE_ARCHS|g' bwfmetaedit-gui.pro
           fi
-          qmake6
+          if [ "${{ matrix.c2pa }}" != "no" ]; then
+            qmake6 ENABLE_C2PA=${{ matrix.c2pa }}
+          else
+            qmake6
+          fi
       - name: Build GUI
         run: |
           cd Project/QtCreator
