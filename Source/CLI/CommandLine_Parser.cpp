@@ -22,10 +22,8 @@
 #include "CLI/CLI_Help.h"
 #include "Common/Common_About.h"
 #if defined(ENABLE_C2PA)
+    #include "Riff/Riff_C2PA_Helpers.h"
     #include "ZenLib/File.h"
-    #if defined(C2PA_DYNAMIC_LOADING)
-        #include "Riff/Riff_C2PA_Helpers.h"
-    #endif // defined(ENABLE_C2PA)
 #endif // defined(ENABLE_C2PA)
 #include "ZenLib/ZtringList.h"
 using namespace ZenLib;
@@ -51,6 +49,16 @@ ZtringList In_Core_File_List;
 
 //---------------------------------------------------------------------------
 #if defined(ENABLE_C2PA)
+static bool C2PA_IsAvailable()
+{
+    if (C2PA_Available())
+        return true;
+
+    std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    return false;
+}
+
+//---------------------------------------------------------------------------
 static bool ReadWholeFile(const string &FileName, string &Content)
 {
     File F;
@@ -1042,13 +1050,8 @@ CL_OPTION(Out_C2PA_JSON)
 {
     UNUSED_PARAMETER(Argument);
 
-    #if defined(C2PA_DYNAMIC_LOADING)
-    if (!C2PA_Available())
-    {
-        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    #endif // defined(C2PA_DYNAMIC_LOADING)
 
     C.Out_C2PA_JSON=true;
 
@@ -1058,13 +1061,8 @@ CL_OPTION(Out_C2PA_JSON)
 //---------------------------------------------------------------------------
 CL_OPTION(Out_C2PA_File)
 {
-    #if defined(C2PA_DYNAMIC_LOADING)
-    if (!C2PA_Available())
-    {
-        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    #endif // defined(C2PA_DYNAMIC_LOADING)
 
     //Form : --out-c2pa=(FileName)
     string FileName=string().assign(Argument, 11, std::string::npos);
@@ -1082,13 +1080,8 @@ CL_OPTION(C2PA_Verify)
 {
     UNUSED_PARAMETER(Argument);
 
-    #if defined(C2PA_DYNAMIC_LOADING)
-    if (!C2PA_Available())
-    {
-        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    #endif // defined(C2PA_DYNAMIC_LOADING)
 
     C.VerifyC2PA=true;
     C.VerifyC2PA_Force=true;
@@ -1105,13 +1098,8 @@ CL_OPTION(C2PA_Sign)
         return 1;
     }
 
-    #if defined(C2PA_DYNAMIC_LOADING)
-    if (!C2PA_Available())
-    {
-        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    #endif // defined(C2PA_DYNAMIC_LOADING)
 
     if (C.C2PA_SignManifestJson.empty())
         C.C2PA_SignManifestJson="{}"; //All fields have a default value
@@ -1122,13 +1110,8 @@ CL_OPTION(C2PA_Sign)
 //---------------------------------------------------------------------------
 CL_OPTION(C2PA_Sign_Manifest)
 {
-    #if defined(C2PA_DYNAMIC_LOADING)
-    if (!C2PA_Available())
-    {
-        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    #endif // defined(C2PA_DYNAMIC_LOADING)
 
     //Form : --c2pa-sign-manifest=(FileName)
     string FileName=string().assign(Argument, 21, std::string::npos);
@@ -1147,13 +1130,8 @@ CL_OPTION(C2PA_Sign_Manifest)
 //---------------------------------------------------------------------------
 CL_OPTION(C2PA_Sign_Certificate)
 {
-    #if defined(C2PA_DYNAMIC_LOADING)
-    if (!C2PA_Available())
-    {
-        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    #endif // defined(C2PA_DYNAMIC_LOADING)
 
     //Form : --c2pa-sign-certificate=(FileName)
     string FileName=string().assign(Argument, 24, std::string::npos);
@@ -1172,13 +1150,8 @@ CL_OPTION(C2PA_Sign_Certificate)
 //---------------------------------------------------------------------------
 CL_OPTION(C2PA_Sign_Key)
 {
-    #if defined(C2PA_DYNAMIC_LOADING)
-    if (!C2PA_Available())
-    {
-        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    #endif // defined(C2PA_DYNAMIC_LOADING)
 
     //Form : --c2pa-sign-key=(FileName)
     string FileName=string().assign(Argument, 16, std::string::npos);
@@ -1197,14 +1170,8 @@ CL_OPTION(C2PA_Sign_Key)
 //---------------------------------------------------------------------------
 CL_OPTION(C2PA_Sign_Algorithm)
 {
-    #if defined(C2PA_DYNAMIC_LOADING)
-    if (!C2PA_Available())
-    {
-    C.C2PA_SignAlgorithm.assign(Argument, 22, std::string::npos);
-        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    #endif // defined(C2PA_DYNAMIC_LOADING)
 
     //Form : --c2pa-sign-algorithm=(Value)
     C.C2PA_SignAlgorithm.assign(Argument, 22, std::string::npos);
@@ -1215,13 +1182,8 @@ CL_OPTION(C2PA_Sign_Algorithm)
 //---------------------------------------------------------------------------
 CL_OPTION(C2PA_Sign_TA_URL)
 {
-    #if defined(C2PA_DYNAMIC_LOADING)
-    if (!C2PA_Available())
-    {
-        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    #endif // defined(C2PA_DYNAMIC_LOADING)
 
     //Form : --c2pa-sign-ta-url=(Value)
     C.C2PA_SignTA_URL.assign(Argument, 19, std::string::npos);
@@ -1232,13 +1194,8 @@ CL_OPTION(C2PA_Sign_TA_URL)
 //---------------------------------------------------------------------------
 CL_OPTION(C2PA_UserAnchors)
 {
-    #if defined(C2PA_DYNAMIC_LOADING)
-    if (!C2PA_Available())
-    {
-        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    #endif // defined(C2PA_DYNAMIC_LOADING)
 
     //Form : --c2pa-user-anchors=(FileName)
     string FileName=string().assign(Argument, 20, std::string::npos);
@@ -1257,13 +1214,8 @@ CL_OPTION(C2PA_UserAnchors)
 //---------------------------------------------------------------------------
 CL_OPTION(C2PA_TrustList)
 {
-    #if defined(C2PA_DYNAMIC_LOADING)
-    if (!C2PA_Available())
-    {
-        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    #endif // defined(C2PA_DYNAMIC_LOADING)
 
     //Form : --c2pa-trust-list=(FileName), may be used several times
     string FileName=string().assign(Argument, 18, std::string::npos);
@@ -1284,13 +1236,8 @@ CL_OPTION(C2PA_Sign_Metadata)
 {
     UNUSED_PARAMETER(Argument);
 
-    #if defined(C2PA_DYNAMIC_LOADING)
-    if (!C2PA_Available())
-    {
-        std::cerr<<"C2PA support is not available, please install the plugin."<<std::endl;
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    #endif // defined(C2PA_DYNAMIC_LOADING)
 
     C.C2PA_SignMetadata=true;
 
