@@ -33,6 +33,8 @@ using namespace ZenLib;
 
 //---------------------------------------------------------------------------
 ZtringList In_Core_File_List;
+ZtringList In_XML_File_List;
+int In_XML_Contents=Core::Import_All;
 //---------------------------------------------------------------------------
 
 //---------------------------------------------------------------------------
@@ -121,6 +123,9 @@ int Parse(Core &C, string &Argument)
     OPTION("--out-tech-xml",                                Out_Tech_XML)
     OPTION("--out-tech=",                                   Out_Tech_File)
     OPTION("--out-tech",                                    Out_Tech_cout)
+
+    OPTION("--in-xml=",                                     In_XML_File)
+    OPTION("--in-xml-content=",                             In_XML_Content)
 
     OPTION("--in-core=",                                    In_Core_File)
     OPTION("--in-core-remove",                              In_Core_Remove)
@@ -514,6 +519,53 @@ CL_OPTION(Out_Tech_XML_File)
 //***************************************************************************
 // Options - Core
 //***************************************************************************
+
+//---------------------------------------------------------------------------
+CL_OPTION(In_XML_File)
+{
+    UNUSED_PARAMETER(C);
+
+    //Form : --in-xml=(FileName)
+    #ifdef _WIN32
+    In_XML_File_List.push_back(Ztring(Ztring().From_UTF8(Argument), 9, std::string::npos));
+    #else
+    In_XML_File_List.push_back(Ztring(Ztring().From_Local(Argument), 9, std::string::npos));
+    #endif
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(In_XML_Content)
+{
+    UNUSED_PARAMETER(C);
+
+    //Form : --in-xml-content=core,xmp,axml,ixml,cue
+    ZtringList List;
+    List.Separator_Set(0, __T(","));
+    List.Write(Ztring().From_UTF8(Argument.substr(17)).MakeLowerCase());
+    In_XML_Contents=0;
+    for (size_t Pos=0; Pos<List.size(); Pos++)
+    {
+        if (List[Pos]==__T("core"))
+            In_XML_Contents|=Core::Import_Core;
+        else if (List[Pos]==__T("xmp"))
+            In_XML_Contents|=Core::Import__PMX;
+        else if (List[Pos]==__T("axml"))
+            In_XML_Contents|=Core::Import_aXML;
+        else if (List[Pos]==__T("ixml"))
+            In_XML_Contents|=Core::Import_iXML;
+        else if (List[Pos]==__T("cue"))
+            In_XML_Contents|=Core::Import_cue_;
+        else
+        {
+            std::cout<<List[Pos].To_UTF8()<<" unknown content"<<std::endl;
+            return 1;
+        }
+    }
+
+    return -2; //Continue
+}
 
 //---------------------------------------------------------------------------
 CL_OPTION(In_Core_File)

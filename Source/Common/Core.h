@@ -86,6 +86,16 @@ public:
     string                              Menu_File_Undo_ListModifiedFiles(size_t Pos); //Pos is the position in the list from Menu_File_Undo_ListBackupFiles()
     void                                Menu_File_Undo_SelectBackupFile (size_t Pos); //Pos is the position in the list from Menu_File_Undo_ListBackupFiles()
     int                                 Menu_File_Import_Core           (const string &FileName);
+    enum import_content
+    {
+        Import_Core                     =1<<0,
+        Import__PMX                     =1<<1,
+        Import_aXML                     =1<<2,
+        Import_iXML                     =1<<3,
+        Import_cue_                     =1<<4,
+        Import_All                      =(1<<5)-1,
+    };
+    int                                 Menu_File_Import_XML            (const string &FileName, int Contents=Import_All); //Unified XML
     size_t                              Menu_File_Import_aXML_PerFile   (); //Import filename.aXML.xml for each open file, return the count of imported files
     bool                                Menu_File_Options_Update        ();
 
@@ -285,6 +295,7 @@ protected:
     //Status
     void                                StdClear(handlers::iterator &Handler);
     void                                StdAll(handlers::iterator &Handler);
+    bool                                In_XML_Add(const string &Xml, int Contents); //Unified XML
     bool                                Text_stderr_Updated;
 
     //Temp

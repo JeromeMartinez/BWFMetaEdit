@@ -103,6 +103,9 @@ std::string Help()
     ToDisplay<<"*******************************************************************************"<<std::endl;
     ToDisplay<<""<<std::endl;
     ToDisplay<<"                        Fill files with:"<<std::endl;
+    ToDisplay<<"--in-xml=               data from the specified unified XML file (output of --out-xml=)"<<std::endl;
+    ToDisplay<<"--in-xml-content=       list of contents to import from the unified XML file (comma separated list,"<<std::endl;
+    ToDisplay<<"                        default is Core,XMP,aXML,iXML,cue)"<<std::endl;
     ToDisplay<<"--in-core=              data from the specified Core file"<<std::endl;
     ToDisplay<<"--in-core-remove        clear data (remove bext and INFO)"<<std::endl;
     //ToDisplay<<"--in-core-xml           data from filename.core.xml (NOT IMPLEMENTED)"<<std::endl;

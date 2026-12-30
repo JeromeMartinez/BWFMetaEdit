@@ -125,6 +125,140 @@ bool Prepare_Xml_For_Nesting(std::string& Xml)
 
 //---------------------------------------------------------------------------
 
+//---------------------------------------------------------------------------
+// Unified XML: list of the elements (without any modification of their content) of each file
+struct unified_xml_element
+{
+    string FileName;
+    string Name;
+    size_t Begin;           //Begin of the start tag
+    size_t Content_Begin;
+    size_t Content_End;
+    size_t End;             //End of the end tag
+};
+
+//---------------------------------------------------------------------------
+static bool Unified_Xml_Parse(const string &Xml, vector<unified_xml_element> &Elements)
+{
+    // tinyxml2 can not be used on the whole document because embedded XML must be kept as is and may have some processing instructions
+    size_t Level=0;
+    bool Root_IsParsed=false;
+    unified_xml_element Element;
+    for (size_t Pos=Xml.find('<'); Pos!=string::npos; Pos=Xml.find('<', Pos))
+    {
+        //Content without tags
+        const char* Skip=NULL;
+        if (!Xml.compare(Pos, 4, "<!--"))
+            Skip="-->";
+        else if (!Xml.compare(Pos, 9, "<![CDATA["))
+            Skip="]]>";
+        else if (!Xml.compare(Pos, 2, "<?"))
+            Skip="?>";
+        else if (!Xml.compare(Pos, 2, "<!"))
+            Skip=">";
+        if (Skip)
+        {
+            Pos=Xml.find(Skip, Pos+(Skip[0]=='-'?4:2));
+            if (Pos==string::npos)
+                return false;
+            Pos+=strlen(Skip);
+            continue;
+        }
+
+        //End of the tag
+        size_t End=Pos+1;
+        for (char Quote=0; End<Xml.size() && (Quote || Xml[End]!='>'); End++)
+        {
+            if (Quote)
+            {
+                if (Xml[End]==Quote)
+                    Quote=0;
+            }
+            else if (Xml[End]=='"' || Xml[End]=='\'')
+                Quote=Xml[End];
+        }
+        if (End>=Xml.size())
+            return false;
+        End++;
+
+        bool IsEnd=Xml[Pos+1]=='/';
+        bool IsEmpty=!IsEnd && Xml[End-2]=='/';
+        if (!IsEnd)
+        {
+            size_t Name_End=Xml.find_first_of(" \t\r\n/>", Pos+1);
+            string Name=Xml.substr(Pos+1, Name_End-(Pos+1));
+            if (Level==0)
+            {
+                if (Root_IsParsed || Name!="conformance_point_document")
+                    return false;
+                Root_IsParsed=true;
+            }
+            else if (Level==1)
+            {
+                Element.FileName.clear();
+                if (Name=="File")
+                {
+                    string Tag=Xml.substr(Pos, End-Pos);
+                    if (!IsEmpty)
+                        Tag.insert(Tag.size()-1, 1, '/');
+                    tinyxml2::XMLDocument Document;
+                    if (Document.Parse(Tag.c_str())==tinyxml2::XML_SUCCESS && Document.RootElement()->Attribute("name"))
+                        Element.FileName=Document.RootElement()->Attribute("name");
+                }
+            }
+            else if (Level==2)
+            {
+                Element.Name=Name;
+                Element.Begin=Pos;
+                Element.Content_Begin=End;
+            }
+            if (!IsEmpty)
+                Level++;
+        }
+        else
+        {
+            if (!Level)
+                return false;
+            Level--;
+            if (Level==2 && !Element.FileName.empty())
+            {
+                Element.Content_End=Pos;
+                Element.End=End;
+                Elements.push_back(Element);
+            }
+        }
+
+        Pos=End;
+    }
+
+    return Root_IsParsed && !Level;
+}
+
+//---------------------------------------------------------------------------
+// Reverse of Prepare_Xml_For_Nesting
+static string Restore_Xml_From_Nesting(const string &Xml)
+{
+    if (!Xml.compare(0, 9, "<![CDATA[") && Xml.size()>=12 && !Xml.compare(Xml.size()-3, 3, "]]>"))
+    {
+        string ToReturn=Xml.substr(9, Xml.size()-12);
+        for (size_t Pos=ToReturn.find("]]]]><![CDATA[>"); Pos!=string::npos; Pos=ToReturn.find("]]]]><![CDATA[>", Pos))
+        {
+            ToReturn.replace(Pos, 15, "]]>");
+            Pos+=3;
+        }
+        return ToReturn;
+    }
+
+    if (!Xml.compare(0, 9, "<!--<?xml"))
+    {
+        size_t End=Xml.find("?>-->");
+        if (End!=string::npos)
+            return Xml.substr(4, End+2-4)+Xml.substr(End+5);
+    }
+
+    return Xml;
+}
+
 //***************************************************************************
 // Constructor/Destructor
 //***************************************************************************
@@ -1198,34 +1332,7 @@ int Core::Menu_File_Import_Core(const string &FileName)
          && Buffer[4]=='l'
         )
         {
-            tinyxml2::XMLDocument document;
-            if (document.LoadFile(FileName.c_str())==tinyxml2::XML_SUCCESS)
-            {
-                tinyxml2::XMLElement* Root=document.FirstChildElement("conformance_point_document");
-                if (Root)
-                {
-                    tinyxml2::XMLElement* File=Root->FirstChildElement("File");
-                    while (File)
-                    {
-                        string FileName=File->Attribute("name");
-                        tinyxml2::XMLElement* Core=File->FirstChildElement("Core");
-                        if (Core)
-                        {
-                            tinyxml2::XMLElement* Element=Core->FirstChildElement();
-                            while (Element)
-                            {
-                                string Field=Element->Name();
-                                const char* Value=Element->GetText();
-                                if (!Field.empty())
-                                    In_Core_Add(FileName, Field=="TimeReference_translated"?"TimeReference (translated)":Field.c_str(), Value?string(Value):string());
-
-                                Element=Element->NextSiblingElement();
-                            }
-                        }
-                        File=File->NextSiblingElement("File");
-                    }
-                }
-            }
+            In_XML_Add(string((const char*)Buffer, Buffer_Offset), Import_Core);
 
             Reopen=true; // Apply imported core to already opened files
             Menu_File_Open_Files_Finish();
@@ -1255,6 +1362,91 @@ int Core::Menu_File_Import_Core(const string &FileName)
     delete[] Buffer; Buffer=NULL;
 
     return ReturnValue;
+}
+
+//---------------------------------------------------------------------------
+int Core::Menu_File_Import_XML(const string &FileName, int Contents)
+{
+    try
+    {
+        //Reading
+        File F;
+        if (!F.Open(Ztring().From_UTF8(FileName)))
+            throw "--in-xml=: file does not exist";
+        int64u F_Size=F.Size_Get();
+        if (F_Size>((size_t)-1)-1)
+            throw "--in-xml=: file is too big, it can not be loaded";
+        string Content;
+        Content.resize((size_t)F_Size);
+        for (size_t Content_Offset=0; Content_Offset<Content.size(); )
+        {
+            size_t BytesRead=F.Read((int8u*)&Content[Content_Offset], Content.size()-Content_Offset);
+            if (BytesRead==0)
+                throw "--in-xml=: error during reading";
+            Content_Offset+=BytesRead;
+        }
+
+        //Filling
+        if (!In_XML_Add(Content, Contents))
+            throw "--in-xml=: not a valid file";
+
+        Reopen=true; // Apply imported metadata to already opened files
+        Menu_File_Open_Files_Finish();
+        Reopen=false;
+    }
+    catch (bad_alloc &)
+    {
+        StdErr("--in-xml=: file is too big, it can not be loaded");
+        return Errors_Continue?0:-1;
+    }
+    catch (const char *Message)
+    {
+        StdErr(Message);
+        return Errors_Continue?0:-1;
+    }
+
+    return 0;
+}
+
+//---------------------------------------------------------------------------
+bool Core::In_XML_Add(const string &Xml, int Contents)
+{
+    vector<unified_xml_element> Elements;
+    if (!Unified_Xml_Parse(Xml, Elements))
+        return false;
+
+    for (size_t Pos=0; Pos<Elements.size(); Pos++)
+    {
+        const unified_xml_element &Element=Elements[Pos];
+
+        if (Element.Name=="Core" && (Contents&Import_Core))
+        {
+            tinyxml2::XMLDocument Document;
+            if (Document.Parse(Xml.c_str()+Element.Begin, Element.End-Element.Begin)!=tinyxml2::XML_SUCCESS)
+                return false;
+            for (tinyxml2::XMLElement* Item=Document.RootElement()->FirstChildElement(); Item; Item=Item->NextSiblingElement())
+            {
+                string Field=Item->Name();
+                const char* Value=Item->GetText();
+                In_Core_Add(Element.FileName, Field=="TimeReference_translated"?string("TimeReference (translated)"):Field, Value?string(Value):string());
+            }
+        }
+
+        if (Element.Name=="Cues" && (Contents&Import_cue_))
+            In_Core_Add(Element.FileName, "cuexml", Xml.substr(Element.Begin, Element.End-Element.Begin));
+
+        const char* Field=NULL;
+        if (Element.Name=="XMP" && (Contents&Import__PMX))
+            Field="xmp";
+        if (Element.Name=="aXML" && (Contents&Import_aXML))
+            Field="axml";
+        if (Element.Name=="iXML" && (Contents&Import_iXML))
+            Field="ixml";
+        if (Field)
+            In_Core_Add(Element.FileName, Field, Restore_Xml_From_Nesting(Xml.substr(Element.Content_Begin, Element.Content_End-Element.Content_Begin)));
+    }
+
+    return true;
 }
 
 //---------------------------------------------------------------------------

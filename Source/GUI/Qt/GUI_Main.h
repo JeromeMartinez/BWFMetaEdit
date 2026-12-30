@@ -96,6 +96,7 @@ private:
     QAction*        Menu_View_Output_Trace;
     QActionGroup*   Menu_View_Group;
     QMenu*          Menu_Import;
+    QAction*        Menu_Import_Unified_XML;
     QAction*        Menu_Import_Core_File;
     QAction*        Menu_Import_Core_XML;
     QAction*        Menu_Import_aXML_XML;
@@ -144,6 +145,7 @@ public Q_SLOTS:
     void OnMenu_View_Output_stdout                  ();
     void OnMenu_View_Output_stderr                  ();
     void OnMenu_View_Output_Trace                   ();
+    void OnMenu_Import_Unified_XML                  ();
     void OnMenu_Import_Core_File                    ();
     void OnMenu_Import_Core_XML                     ();
     void OnMenu_Import_aXML_XML                     ();

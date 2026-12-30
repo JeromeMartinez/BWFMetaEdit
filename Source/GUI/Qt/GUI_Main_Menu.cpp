@@ -19,6 +19,11 @@
 #include <QProgressDialog>
 #include <QApplication>
 #include <QListWidget>
+#include <QCheckBox>
+#include <QDialog>
+#include <QDialogButtonBox>
+#include <QLabel>
+#include <QVBoxLayout>
 #include <QThread>
 #include <QUrl>
 #include <QEvent>
@@ -171,6 +176,10 @@ void GUI_Main::Menu_Create()
     Menu_View_Group = new QActionGroup(this);
 
     //Menu Import
+    Menu_Import_Unified_XML = new QAction(tr("Unified XML Metadata..."), this);
+    Menu_Import_Unified_XML->setStatusTip(tr("Load Core, XMP, aXML, iXML and Cue from a global XML file"));
+    connect(Menu_Import_Unified_XML, SIGNAL(triggered()), this, SLOT(OnMenu_Import_Unified_XML()));
+
     Menu_Import_Core_File = new QAction(tr("Core Document..."), this);
     Menu_Import_Core_File->setStatusTip(tr("load Core data from a CSV or XML file"));
     connect(Menu_Import_Core_File, SIGNAL(triggered()), this, SLOT(OnMenu_Import_Core_File()));
@@ -195,6 +204,8 @@ void GUI_Main::Menu_Create()
     connect(Menu_Import_iXML_XML, SIGNAL(triggered()), this, SLOT(OnMenu_Import_iXML_XML()));
 
     Menu_Import = menuBar()->addMenu(tr("&Import"));
+    Menu_Import->addAction(Menu_Import_Unified_XML);
+    Menu_Import->addSeparator();
     Menu_Import->addAction(Menu_Import_Core_File);
     //Menu_Import->addAction(Menu_Import_Core_XML);
     //Menu_Import->addSeparator();
@@ -686,6 +697,71 @@ void GUI_Main::OnMenu_View_Output_Trace()
 {
     //Showing
     View_Refresh(View_Output_Trace);
+}
+
+//---------------------------------------------------------------------------
+void GUI_Main::OnMenu_Import_Unified_XML()
+{
+    //User interaction - Files
+    QStringList FileNamesQ = QFileDialog::getOpenFileNames(  this,
+                                                            tr("Open Metadata Document..."),
+                                                            QString::fromUtf8(C->OpenSaveFolder.c_str()),
+                                                            "XML files (*.xml);;All files (*.*)");
+    if (FileNamesQ.empty())
+        return;
+
+    //User interaction - Content
+    static const struct
+    {
+        const char* Name;
+        int         Content;
+    }
+    Items[]=
+    {
+        { "Core", Core::Import_Core },
+        { "XMP" , Core::Import__PMX },
+        { "aXML", Core::Import_aXML },
+        { "iXML", Core::Import_iXML },
+        { "Cue" , Core::Import_cue_ },
+    };
+    const size_t Items_Size=sizeof(Items)/sizeof(*Items);
+    QDialog Dialog(this);
+    Dialog.setWindowTitle(tr("Import"));
+    QVBoxLayout Layout(&Dialog);
+    QLabel Label(tr("Metadata to import, existing content is replaced:"));
+    Layout.addWidget(&Label);
+    QCheckBox CheckBoxes[Items_Size];
+    for (size_t Pos=0; Pos<Items_Size; Pos++)
+    {
+        CheckBoxes[Pos].setText(Items[Pos].Name);
+        CheckBoxes[Pos].setChecked(true);
+        Layout.addWidget(&CheckBoxes[Pos]);
+    }
+    QDialogButtonBox Buttons(QDialogButtonBox::Ok|QDialogButtonBox::Cancel);
+    connect(&Buttons, SIGNAL(accepted()), &Dialog, SLOT(accept()));
+    connect(&Buttons, SIGNAL(rejected()), &Dialog, SLOT(reject()));
+    Layout.addWidget(&Buttons);
+    if (Dialog.exec()!=QDialog::Accepted)
+        return;
+    int Contents=0;
+    for (size_t Pos=0; Pos<Items_Size; Pos++)
+        if (CheckBoxes[Pos].isChecked())
+            Contents|=Items[Pos].Content;
+
+    //Configuring
+    C->StdOut("Importing unified XML file...");
+    for (int Pos=0; Pos<FileNamesQ.size(); Pos++)
+        C->Menu_File_Import_XML(FileNamesQ[Pos].toUtf8().data(), Contents);
+    C->StdOut("Importing unified XML file, finished");
+
+    //Showing
+    if (C->Text_stderr_Updated_Get())
+    {
+        Menu_View_Output_stderr->setChecked(true);
+        View_Refresh(View_Output_stderr);
+    }
+    else
+        View_Refresh();
 }
 
 //---------------------------------------------------------------------------

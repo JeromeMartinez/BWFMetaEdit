@@ -186,6 +186,31 @@ fi
 # Check presence of enclosing cdata for non-utf-8-compatible encoded xml
 [ "$(echo "${cmd_stdout}" | xmllint --xpath 'conformance_point_document/File/iXML/text()' -)" != "<![CDATA["* ] || error "xmloutput/out-xml" "missing cdata for non-utf8-compatible encoding"
 
+# Import of the unified xml, from a file with valid (including declaration and processing instructions) xml fields
+run_bwfmetaedit --in-xmp="${test}/xml-simple.xml" --in-ixml="${test}/xml-with-decl.xml" --in-axml="${test}/xml-with-procinst.xml" --iart="testartist" "${test}/${testfile}"
+for field in core xmp ixml axml ; do
+    bwfmetaedit --out-${field} "${test}/${testfile}" > "${test}/${field}.ref"
+done
+bwfmetaedit --out-xml="${test}/unified.xml" "${test}/${testfile}"
+run_bwfmetaedit --in-core-remove --in-xmp-remove --in-ixml-remove --in-axml-remove "${test}/${testfile}"
+run_bwfmetaedit --in-xml="${test}/unified.xml" --in-xml-content=core,xmp,axml
+check_success
+if [ "${?}" -ne 0 ] ; then
+    error "xmloutput/in-xml" "command failed"
+fi
+for field in core xmp axml ; do
+    if ! cmp -s <(bwfmetaedit --out-${field} "${test}/${testfile}") "${test}/${field}.ref" ; then
+        error "xmloutput/in-xml" "wrong ${field} content"
+    fi
+done
+if [ -n "$(bwfmetaedit --out-ixml "${test}/${testfile}")" ] ; then
+    error "xmloutput/in-xml" "ixml imported but not requested"
+fi
+run_bwfmetaedit --in-xml="${test}/unified.xml"
+if ! cmp -s <(bwfmetaedit --out-ixml "${test}/${testfile}") "${test}/ixml.ref" ; then
+    error "xmloutput/in-xml" "wrong ixml content"
+fi
+
 rm -fr "${test}"
 
 exit ${status}

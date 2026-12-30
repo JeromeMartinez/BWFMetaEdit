@@ -72,6 +72,8 @@ CL_OPTION(Out_Tech_XML);
 CL_OPTION(Out_Tech_XML_File);
 
 //---------------------------------------------------------------------------
+CL_OPTION(In_XML_File);
+CL_OPTION(In_XML_Content);
 CL_OPTION(In_Core_File);
 CL_OPTION(In_Core_Remove);
 CL_OPTION(In_Core_XML);

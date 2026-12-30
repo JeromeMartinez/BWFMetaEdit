@@ -35,6 +35,8 @@ using namespace std;
 
 //---------------------------------------------------------------------------
 extern ZtringList In_Core_File_List;
+extern ZtringList In_XML_File_List;
+extern int In_XML_Contents;
 //---------------------------------------------------------------------------
 
 //***************************************************************************
@@ -163,6 +165,17 @@ int main(int argc, char* argv[])
             C2PA_Unload();
             #endif // defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
             return 0; //Stopping on error is requested
+        }
+    for (size_t Pos=0; Pos<In_XML_File_List.size(); Pos++)
+        if (C.Menu_File_Import_XML(In_XML_File_List[Pos].To_UTF8(), In_XML_Contents)<0)
+        {
+            //Errors
+            std::cerr<<C.Text_stderr.str()<<std::endl;
+            std::cerr<<"Correct errors before trying again"<<std::endl;
+            #if defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
+            C2PA_Unload();
+            #endif // defined(ENABLE_C2PA) && defined(C2PA_DYNAMIC_LOADING)
+            return 1; //Stopping on error is requested
         }
     for (size_t Pos=0; Pos<Files.size(); Pos++)
         C.Menu_File_Open_Files_Continue(Files[Pos].To_UTF8());
