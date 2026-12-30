@@ -36,7 +36,7 @@ contains "signingCredential.untrusted" "${cmd_stderr}" || error "${test}/untrust
 # trust anchors not readable as certificates
 run_bwfmetaedit --C2PA-Verify --C2PA-User-Anchors="${test}/manifest.json" "${signed}"
 check_failure || error "${test}/anchors" "invalid trust anchors are ignored"
-contains "unable to configure the C2PA library" "${cmd_stderr}" || error "${test}/anchors" "reason not displayed"
+contains "Unable to read certificates in PEM format" "${cmd_stderr}" || error "${test}/anchors" "reason not displayed"
 
 # crJSON output
 run_bwfmetaedit --out-C2PA-json "${signed}"

@@ -236,11 +236,13 @@ std::string Help()
     ToDisplay<<"--C2PA-Sign-Description= Description of the declared action, or of the modification of the metadata if"<<std::endl;
     ToDisplay<<"                        no action is declared (e.g. reason of the modification)"<<std::endl;
     ToDisplay<<"--C2PA-Sign-TA-URL=     Optional RFC3161 timestamp authority URL"<<std::endl;
-    ToDisplay<<"--C2PA-User-Anchors=    Path to a PEM bundle of additional trust anchor root certificates,"<<std::endl;
-    ToDisplay<<"                        used when verifying signatures (e.g. for a private/test CA)"<<std::endl;
-    ToDisplay<<"--C2PA-Trust-List=      Path to a PEM trust list replacing the built-in one, for using a newer official"<<std::endl;
-    ToDisplay<<"                        list (https://github.com/c2pa-org/conformance-public/tree/main/trust-list)"<<std::endl;
-    ToDisplay<<"                        May be used several times (e.g. signers and timestamp authorities)"<<std::endl;
+    ToDisplay<<"--C2PA-User-Anchors=    Path to a PEM bundle of additional trust anchor root certificates (signers and"<<std::endl;
+    ToDisplay<<"                        timestamp authorities), used when verifying signatures (e.g. for a private/test"<<std::endl;
+    ToDisplay<<"                        CA)"<<std::endl;
+    ToDisplay<<"--C2PA-Trust-List=      Path to a PEM trust list of signers replacing the built-in one, for using a newer"<<std::endl;
+    ToDisplay<<"                        official list (C2PA-TRUST-LIST.pem in"<<std::endl;
+    ToDisplay<<"                        https://github.com/c2pa-org/conformance-public/tree/main/trust-list)"<<std::endl;
+    ToDisplay<<"--C2PA-TSA-Trust-List=  Same for timestamp authorities (C2PA-TSA-TRUST-LIST.pem)"<<std::endl;
     ToDisplay<<""<<std::endl;
     ToDisplay<<"*******************************************************************************"<<std::endl;
     #endif // defined(ENABLE_C2PA)

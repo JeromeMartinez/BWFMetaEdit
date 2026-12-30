@@ -158,7 +158,8 @@ public:
     string          C2PA_SignAlgorithm;
     string          C2PA_SignTA_URL;
     string          C2PA_UserAnchors;
-    string          C2PA_TrustList; //Replaces the built-in trust list if not empty
+    string          C2PA_TrustList; //Signers, replaces the built-in list if not empty
+    string          C2PA_TSATrustList; //Timestamp authorities, replaces the built-in list if not empty
     bool            C2PA_SignMetadata; //Add bext and INFO fields to the signed manifest
     string          C2PA_SignAction; //Action declared by the user
     string          C2PA_SignSourceType; //Digital source type of the declared action

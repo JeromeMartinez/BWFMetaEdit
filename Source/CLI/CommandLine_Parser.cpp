@@ -84,6 +84,21 @@ static bool ReadWholeFile(const string &FileName, string &Content)
 
     return Buffer_Offset==F_Size;
 }
+
+//---------------------------------------------------------------------------
+//Append the certificates of a PEM file
+static bool ReadCertificates(const string &FileName, string &Certificates)
+{
+    string Content;
+    if (!ReadWholeFile(FileName, Content) || Content.find("-----BEGIN CERTIFICATE-----")==string::npos)
+    {
+        std::cerr<<"Unable to read certificates in PEM format: "<<FileName<<std::endl;
+        return false;
+    }
+    Certificates+=Content+'\n';
+
+    return true;
+}
 #endif // defined(ENABLE_C2PA)
 
 //***************************************************************************
@@ -191,6 +206,7 @@ int Parse(Core &C, string &Argument)
     OPTION("--c2pa-sign-ta-url=",                           C2PA_Sign_TA_URL)
     OPTION("--c2pa-user-anchors=",                          C2PA_UserAnchors)
     OPTION("--c2pa-trust-list=",                            C2PA_TrustList)
+    OPTION("--c2pa-tsa-trust-list=",                        C2PA_TSATrustList)
     OPTION("--c2pa-sign-metadata",                          C2PA_Sign_Metadata)
     OPTION("--c2pa-sign-sidecar",                           C2PA_Sign_Sidecar)
     OPTION("--c2pa-sign-action=",                           C2PA_Sign_Action)
@@ -1250,18 +1266,8 @@ CL_OPTION(C2PA_UserAnchors)
     if (!C2PA_IsAvailable())
         return 1;
 
-    //Form : --c2pa-user-anchors=(FileName)
-    string FileName=string().assign(Argument, 20, std::string::npos);
-
-    string Content;
-    if (!ReadWholeFile(FileName, Content))
-    {
-        std::cerr<<"Unable to read the C2PA user anchors: "<<FileName<<std::endl;
-        return 1;
-    }
-    C.C2PA_UserAnchors.assign(Content);
-
-    return -2; //Continue
+    //Form : --c2pa-user-anchors=(FileName), may be used several times
+    return ReadCertificates(string().assign(Argument, 20, std::string::npos), C.C2PA_UserAnchors)?-2:1;
 }
 
 //---------------------------------------------------------------------------
@@ -1271,17 +1277,17 @@ CL_OPTION(C2PA_TrustList)
         return 1;
 
     //Form : --c2pa-trust-list=(FileName), may be used several times
-    string FileName=string().assign(Argument, 18, std::string::npos);
+    return ReadCertificates(string().assign(Argument, 18, std::string::npos), C.C2PA_TrustList)?-2:1;
+}
 
-    string Content;
-    if (!ReadWholeFile(FileName, Content) || Content.empty())
-    {
-        std::cerr<<"Unable to read the C2PA trust list: "<<FileName<<std::endl;
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_TSATrustList)
+{
+    if (!C2PA_IsAvailable())
         return 1;
-    }
-    C.C2PA_TrustList+=Content+'\n';
 
-    return -2; //Continue
+    //Form : --c2pa-tsa-trust-list=(FileName), may be used several times
+    return ReadCertificates(string().assign(Argument, 22, std::string::npos), C.C2PA_TSATrustList)?-2:1;
 }
 
 //---------------------------------------------------------------------------

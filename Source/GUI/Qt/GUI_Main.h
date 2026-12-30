@@ -66,6 +66,7 @@ public:
     void C2PA_SignTA_URL_Set(const string &Value);
     void C2PA_UserAnchors_Set(const string &Value);
     void C2PA_TrustList_Set(const string &Value);
+    void C2PA_TSATrustList_Set(const string &Value);
     #endif // defined(ENABLE_C2PA)
 
     //Preferences

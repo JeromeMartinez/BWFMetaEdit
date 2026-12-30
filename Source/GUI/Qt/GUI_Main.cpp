@@ -610,6 +610,13 @@ void GUI_Main::C2PA_TrustList_Set(const string &Value)
     C->C2PA_TrustList=Value;
     C->Menu_File_Options_Update();
 }
+
+//---------------------------------------------------------------------------
+void GUI_Main::C2PA_TSATrustList_Set(const string &Value)
+{
+    C->C2PA_TSATrustList=Value;
+    C->Menu_File_Options_Update();
+}
 #endif // defined(ENABLE_C2PA)
 
 //---------------------------------------------------------------------------

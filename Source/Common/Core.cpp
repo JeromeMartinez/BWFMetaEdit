@@ -2643,6 +2643,7 @@ void Core::Options_Update(handlers::iterator &Handler)
         Handler->second.Riff->C2PA_SignTA_URL=C2PA_SignTA_URL;
         Handler->second.Riff->C2PA_UserAnchors=C2PA_UserAnchors;
         Handler->second.Riff->C2PA_TrustList=C2PA_TrustList;
+        Handler->second.Riff->C2PA_TSATrustList=C2PA_TSATrustList;
         Handler->second.Riff->C2PA_SignMetadata=C2PA_SignMetadata;
         Handler->second.Riff->C2PA_SignAction=C2PA_SignAction;
         Handler->second.Riff->C2PA_SignSourceType=C2PA_SignSourceType;

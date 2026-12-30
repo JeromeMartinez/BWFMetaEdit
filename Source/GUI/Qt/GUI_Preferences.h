@@ -228,6 +228,7 @@ private:
     void OnC2PA_SignPrivateKey_BrowseClicked(bool Checked);
     void OnC2PA_UserAnchors_BrowseClicked(bool Checked);
     void OnC2PA_TrustList_BrowseClicked(bool Checked);
+    void OnC2PA_TSATrustList_BrowseClicked(bool Checked);
     void OnC2PA_TrustList_ResetClicked(bool Checked);
     #endif // defined(ENABLE_C2PA)
 
@@ -235,6 +236,9 @@ private:
     void CreateCoreDefaults(QVBoxLayout *Columns);
     void Create();
     void LoadOriginalConfig();
+    #if defined(ENABLE_C2PA)
+    bool C2PA_Certificates_Open(QLineEdit* Path, std::string &Content);
+    #endif // defined(ENABLE_C2PA)
     std::string ConfigDirectory_Get();
     std::string ConfigFileName_Get();
 
@@ -275,6 +279,8 @@ private:
     QPushButton*    C2PA_UserAnchors_Browse;
     QLineEdit*      C2PA_TrustList_Path;
     QPushButton*    C2PA_TrustList_Browse;
+    QLineEdit*      C2PA_TSATrustList_Path;
+    QPushButton*    C2PA_TSATrustList_Browse;
     QPushButton*    C2PA_TrustList_Reset;
     #endif // defined(ENABLE_C2PA)
 };

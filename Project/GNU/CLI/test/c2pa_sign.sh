@@ -184,7 +184,7 @@ expect_status "trust-list/several" "Trusted"
 expect_success "trust-list/anchors" --C2PA-Verify --C2PA-Trust-List="${test}/other.pem" ${anchors} --out-tech "${signed}"
 expect_status "trust-list/anchors" "Trusted"
 expect_failure "trust-list/invalid" --C2PA-Verify --C2PA-Trust-List="${test}/manifest.json" "${signed}"
-expect_stderr "trust-list/invalid" "unable to configure the C2PA library"
+expect_stderr "trust-list/invalid" "Unable to read certificates in PEM format"
 
 rm -fr "${test}"
 

@@ -68,7 +68,6 @@ struct C2PA_MemoryStreamContext
 #endif
 
 static decltype(&c2pa_free)                     p_c2pa_free=NULL;
-static decltype(&c2pa_context_new)              p_c2pa_context_new=NULL;
 static decltype(&c2pa_settings_new)             p_c2pa_settings_new=NULL;
 static decltype(&c2pa_settings_update_from_string) p_c2pa_settings_update_from_string=NULL;
 static decltype(&c2pa_context_builder_new)      p_c2pa_context_builder_new=NULL;
@@ -94,7 +93,6 @@ static decltype(&c2pa_builder_update_hash_from_stream) p_c2pa_builder_update_has
 static decltype(&c2pa_builder_sign_embeddable) p_c2pa_builder_sign_embeddable=NULL;
 
 #define c2pa_free                               p_c2pa_free
-#define c2pa_context_new                        p_c2pa_context_new
 #define c2pa_settings_new                       p_c2pa_settings_new
 #define c2pa_settings_update_from_string        p_c2pa_settings_update_from_string
 #define c2pa_context_builder_new                p_c2pa_context_builder_new
@@ -154,7 +152,6 @@ bool C2PA_Load()
 
     bool Error=false;
     C2PA_SYM(c2pa_free)
-    C2PA_SYM(c2pa_context_new)
     C2PA_SYM(c2pa_settings_new)
     C2PA_SYM(c2pa_settings_update_from_string)
     C2PA_SYM(c2pa_context_builder_new)
@@ -202,7 +199,6 @@ void C2PA_Unload()
     C2PA_Module=NULL;
 
     p_c2pa_free=NULL;
-    p_c2pa_context_new=NULL;
     p_c2pa_settings_new=NULL;
     p_c2pa_settings_update_from_string=NULL;
     p_c2pa_context_builder_new=NULL;
@@ -660,16 +656,49 @@ static void C2PA_ParseStatusArray(json_array_s* StatusArray, vector<string>& Mes
 }
 
 //---------------------------------------------------------------------------
+//Trust list from the user if any, else the built-in one
+template<size_t Count>
+static string C2PA_TrustList_Get(const string& List, const char* const (&Default)[Count])
+{
+    string ToReturn=List;
+    if (ToReturn.empty())
+        for (size_t Pos=0; Pos<Count; Pos++)
+            ToReturn+=Default[Pos];
+    return ToReturn;
+}
+
+//---------------------------------------------------------------------------
+//Trust anchors in the library settings. Kind: "manifest" (signers) or "tsa" (timestamp authorities)
+static string C2PA_TrustAnchors(const char* Kind, const string& Anchors, const string& URI=string())
+{
+    return string("{\"trust_kind\":\"")+Kind+"\","+(URI.empty()?string():"\"trust_uri\":\""+URI+"\",")+"\"trust_anchors\":\""+Json_EscapeString(Anchors)+"\"}";
+}
+
+//---------------------------------------------------------------------------
+//Content of the "trust" object of the library settings
+static string C2PA_TrustSettings(Riff_Handler* Handler, C2paSettings* Settings)
+{
+    const string Signers=C2PA_TrustList_Get(Handler->C2PA_TrustList, C2PA_TrustList_Default);
+    const string TSA=C2PA_TrustList_Get(Handler->C2PA_TSATrustList, C2PA_TSATrustList_Default);
+    const string& User=Handler->C2PA_UserAnchors;
+
+    //There is only one list for both kinds before c2pa-rs 0.91.0. Unknown fields are ignored, so an invalid value is accepted only by these versions
+    if (c2pa_settings_update_from_string(Settings, "{\"trust\":{\"anchors\":0}}", "json")==0)
+        return "\"trust_anchors\":\""+Json_EscapeString(Signers+TSA)+'"'+(User.empty()?string():",\"user_anchors\":\""+Json_EscapeString(User)+'"');
+
+    const string URI="https://raw.githubusercontent.com/c2pa-org/conformance-public/main/trust-list/";
+    string Anchors=C2PA_TrustAnchors("manifest", Signers, Handler->C2PA_TrustList.empty()?URI+"C2PA-TRUST-LIST.pem":string())
+                  +','+C2PA_TrustAnchors("tsa", TSA, Handler->C2PA_TSATrustList.empty()?URI+"C2PA-TSA-TRUST-LIST.pem":string());
+    if (!User.empty())
+        Anchors+=','+C2PA_TrustAnchors("manifest", User)+','+C2PA_TrustAnchors("tsa", User);
+    return "\"anchors\":["+Anchors+']';
+}
+
+//---------------------------------------------------------------------------
 //CreatedLabels: assertions which are always attributed to the signer, JSON content of an array
 //Signer: signer for external manifests, it belongs to the context (it is deleted in case of error)
 static C2paContext* C2PA_ContextNew(Riff_Handler* Handler, const string& CreatedLabels=string(), C2paSigner* Signer=NULL)
 {
-    const string& UserAnchorsPem=Handler->C2PA_UserAnchors;
-    const string TrustAnchorsPem=Handler->C2PA_TrustList.empty()?string(C2PA_TrustAnchors_Default):Handler->C2PA_TrustList;
-
-    if (UserAnchorsPem.empty() && TrustAnchorsPem.empty() && CreatedLabels.empty() && !Signer)
-        return c2pa_context_new();
-
     C2paContextBuilder* Builder=c2pa_context_builder_new();
     if (!Builder)
     {
@@ -686,15 +715,7 @@ static C2paContext* C2PA_ContextNew(Riff_Handler* Handler, const string& Created
     C2paSettings* Settings=c2pa_settings_new();
     if (Settings)
     {
-        string TrustFields;
-        if (!UserAnchorsPem.empty())
-            TrustFields+="\"user_anchors\":\""+Json_EscapeString(UserAnchorsPem)+"\",";
-        if (!TrustAnchorsPem.empty())
-            TrustFields+="\"trust_anchors\":\""+Json_EscapeString(TrustAnchorsPem)+"\",";
-        if (!TrustFields.empty())
-            TrustFields.resize(TrustFields.size()-1); //Remove the trailing comma
-
-        string SettingsJson="{\"trust\":{"+TrustFields+'}';
+        string SettingsJson="{\"trust\":{"+C2PA_TrustSettings(Handler, Settings)+'}';
         if (!CreatedLabels.empty())
             SettingsJson+=",\"builder\":{\"created_assertion_labels\":["+CreatedLabels+"]}";
         SettingsJson+='}';
