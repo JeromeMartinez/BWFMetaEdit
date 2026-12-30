@@ -108,6 +108,9 @@ CL_OPTION(In_iXML_XML);
 CL_OPTION(Out_iXML_cout);
 CL_OPTION(Out_iXML_File);
 CL_OPTION(Out_iXML_XML);
+CL_OPTION(In_dbmd_File);
+CL_OPTION(In_dbmd_Remove);
+CL_OPTION(Out_dbmd_File);
 
 //---------------------------------------------------------------------------
 CL_OPTION(In_cue__File);

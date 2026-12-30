@@ -163,6 +163,10 @@ public:
     bool                                In_iXML_Remove;
     string                              Out_iXML_FileName;
     bool                                Out_iXML_XML;
+
+    string                              In_dbmd_FileName;
+    bool                                In_dbmd_Remove;
+    string                              Out_dbmd_FileName;
     string                              In_cue__FileName;
     bool                                In_cue__XML;
     bool                                In_cue__Remove;
@@ -223,6 +227,8 @@ protected:
         bool                In_iXML_Remove;
         bool                In_iXML_XML;
         string              In_iXML_FileName;
+        bool                In_dbmd_Remove;
+        string              In_dbmd_FileName;
         bool                In_cue__Remove;
         bool                In_cue__XML;
         string              In_cue__FileName;
@@ -239,6 +245,7 @@ protected:
             In_aXML_XML=false;
             In_iXML_Remove=false;
             In_iXML_XML=false;
+            In_dbmd_Remove=false;
             In_cue__Remove=false;
             In_cue__XML=false;
             In_CSET_Remove=false;
@@ -274,6 +281,7 @@ protected:
     void Batch_Launch_aXML              (handlers::iterator &Handler);
     void Batch_Launch_chna              (handlers::iterator &Handler);
     void Batch_Launch_iXML              (handlers::iterator &Handler);
+    void Batch_Launch_dbmd              (handlers::iterator &Handler);
     void Batch_Launch_cue_              (handlers::iterator &Handler);
     #if defined(ENABLE_C2PA)
     void Batch_Launch_C2PA              (handlers::iterator &Handler);

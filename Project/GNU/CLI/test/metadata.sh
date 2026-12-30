@@ -125,6 +125,32 @@ fi
 
 [ "$(xmllint --xpath 'count(///Core/*)' ${test}/test.xml)" == "0" ] || error "metadata/read" "Core is not empty after in-core-remove"
 
+# test binary chunk (dbmd)
+printf '\x00\x01\r\n\n\xff\x00' > "${test}/dbmd.bin"
+run_bwfmetaedit --in-dbmd="${test}/dbmd.bin" "${test}/${testfile}"
+check_success
+if [ "${?}" -ne 0 ] ; then
+    error "dbmd/add" "command failed"
+fi
+
+run_bwfmetaedit --Description="dbmd" "${test}/${testfile}"
+
+run_bwfmetaedit --out-dbmd="${test}/dbmd_out.bin" "${test}/${testfile}"
+check_success
+if [ "${?}" -ne 0 ] ; then
+    error "dbmd/read" "command failed"
+fi
+
+cmp -s "${test}/dbmd.bin" "${test}/dbmd_out.bin" || error "dbmd/read" "content is not same"
+
+run_bwfmetaedit --in-dbmd-remove "${test}/${testfile}"
+
+run_bwfmetaedit --out-dbmd="${test}/dbmd_out.bin" "${test}/${testfile}"
+check_failure
+if [ "${?}" -ne 0 ] ; then
+    error "dbmd/remove" "dbmd is still present"
+fi
+
 rm -fr "${test}"
 
 exit ${status}

@@ -174,6 +174,7 @@ Core::Core()
     In_iXML_XML=false;
     In_iXML_Remove=false;
     Out_iXML_XML=false;
+    In_dbmd_Remove=false;
 
     In_cue__XML=false;
     In_cue__Remove=false;
@@ -361,6 +362,8 @@ float Core::Menu_File_Open_Files_Finish_Middle ()
             Handler->second.In_iXML_Remove=In_iXML_Remove;
             Handler->second.In_iXML_XML=In_iXML_XML;
             Handler->second.In_iXML_FileName=In_iXML_FileName;
+            Handler->second.In_dbmd_Remove=In_dbmd_Remove;
+            Handler->second.In_dbmd_FileName=In_dbmd_FileName;
             Handler->second.In_cue__Remove=In_cue__Remove;
             Handler->second.In_cue__XML=In_cue__XML;
             Handler->second.In_cue__FileName=In_cue__FileName;
@@ -506,6 +509,49 @@ float Core::Menu_File_Open_Files_Finish_Middle ()
         else if (Handler->second.In_iXML_Remove)
         {
             Handler->second.Riff->Remove("ixml");
+            StdAll(Handler);
+        }
+        if (!Handler->second.In_dbmd_FileName.empty())
+        {
+            File F;
+            int64u F_Size=0;
+            if (!F.Open(Ztring().From_UTF8(Handler->second.In_dbmd_FileName)))
+                Handler->second.Riff->Errors<<Handler->first<<": Malformed input (dbmd="<<Handler->second.In_dbmd_FileName<<", File does not exist)"<<endl;
+            else if (!(F_Size=F.Size_Get()) || F_Size>0x10000000) //Real content is some KiB
+                Handler->second.Riff->Errors<<Handler->first<<": Malformed input (dbmd="<<Handler->second.In_dbmd_FileName<<", File is empty or too big)"<<endl;
+            else
+            {
+                //Reading the file
+                string Content((size_t)F_Size, '\0');
+                size_t Content_Offset=0;
+                while (Content_Offset<Content.size())
+                {
+                    size_t BytesRead=F.Read((int8u*)&Content[Content_Offset], Content.size()-Content_Offset);
+                    if (BytesRead==0)
+                        break; //Read is finished
+                    Content_Offset+=BytesRead;
+                }
+
+                if (Content_Offset<Content.size())
+                    Handler->second.Riff->Errors<<Handler->first<<": Malformed input (dbmd="<<Handler->second.In_dbmd_FileName<<", Error while reading file)"<<endl;
+                else
+                {
+                    //Binary to hexadecimal string
+                    string Value;
+                    Value.reserve(Content.size()*2);
+                    for (size_t Pos=0; Pos<Content.size(); Pos++)
+                    {
+                        Value+="0123456789ABCDEF"[((int8u)Content[Pos])>>4];
+                        Value+="0123456789ABCDEF"[((int8u)Content[Pos])&0xF];
+                    }
+                    Handler->second.Riff->Set("dbmd", Value, Rules);
+                }
+            }
+            StdAll(Handler);
+        }
+        else if (Handler->second.In_dbmd_Remove)
+        {
+            Handler->second.Riff->Remove("dbmd");
             StdAll(Handler);
         }
         if (Handler->second.In_cue__XML || !Handler->second.In_cue__FileName.empty())
@@ -1987,6 +2033,10 @@ void Core::Batch_Launch(handlers::iterator &Handler)
     if (Out_iXML_XML || !Out_iXML_FileName.empty() || Out_XML_Doc)
         Batch_Launch_iXML(Handler);
 
+    //dbmd chunk
+    if (!Out_dbmd_FileName.empty())
+        Batch_Launch_dbmd(Handler);
+
     //cue_ related metadata
     if (Out_cue__XML || !Out_cue__FileName.empty() || Out_XML_Doc)
         Batch_Launch_cue_(Handler);
@@ -2402,6 +2452,38 @@ void Core::Batch_Launch_iXML(handlers::iterator &Handler)
             }
         }
     }
+}
+
+//---------------------------------------------------------------------------
+void Core::Batch_Launch_dbmd(handlers::iterator &Handler)
+{
+    string Value=Handler->second.Riff->Get("dbmd");
+    if (Value.empty())
+    {
+        StdErr(Handler->first+": no dbmd chunk");
+        return;
+    }
+
+    //Hexadecimal string to binary
+    string Content;
+    Content.reserve(Value.size()/2);
+    for (size_t Pos=0; Pos+1<Value.size(); Pos+=2)
+        Content+=(char)Ztring().From_UTF8(Value.substr(Pos, 2)).To_int8u(16);
+
+    //Saving file
+    try
+    {
+        File F;
+        if (!F.Create(Ztring().From_UTF8(Out_dbmd_FileName)))
+            throw "--out-dbmd=: error during file creation";
+        if (F.Write((const int8u*)Content.c_str(), Content.size())!=Content.size())
+            throw "--out-dbmd=: error during file writing";
+    }
+    catch (const char *Message)
+    {
+        StdErr(Message);
+    }
+    catch (...) {}
 }
 
 //---------------------------------------------------------------------------

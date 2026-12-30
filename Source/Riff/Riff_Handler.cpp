@@ -56,7 +56,7 @@ enum xxxx_Fields
 
 size_t xxxx_Strings_Size[]=
 {
-    5,  //Tech
+    6,  //Tech
     15,  //Bext
     18, //Info
 };
@@ -69,7 +69,7 @@ const char* xxxx_Strings[][18]=
         "iXML",
         "MD5Stored",
         "cuexml",
-        "",
+        "dbmd",
         "",
         "",
         "",
@@ -2972,6 +2972,12 @@ bool Riff_Handler::IsValid_Internal(const string &Field_, const string &Value_, 
             IsValid_Errors<<"malformed input, MD5Generated "<<Message;
     }
 
+    else if (Field=="dbmd")
+    {
+        if (Value.size()%2 || Value.find_first_not_of("0123456789ABCDEFabcdef")!=string::npos)
+            IsValid_Errors<<"malformed input, dbmd must be an hexadecimal string";
+    }
+
     else if (Field=="axml" || Field=="ixml" || Field=="xmp")
     {
         tinyxml2::XMLDocument Document;
@@ -3672,7 +3678,7 @@ bool Riff_Handler::Set(const string &Field, const string &Value, Riff_Base::glob
     Ztring Value_ToDisplay=Ztring().From_UTF8(Value);
     Value_ToDisplay.FindAndReplace(__T("\r"), __T(" "), 0, Ztring_Recursive);
     Value_ToDisplay.FindAndReplace(__T("\n"), __T(" "), 0, Ztring_Recursive);
-    Information<<(Chunks?Chunks->Global->File_Name.To_UTF8():"")<<": "<<Field<<", "<<((Chunk_Strings==NULL || Chunk_Strings->Strings[Field].empty())?"(empty)":((Field=="xmp" || Field=="axml" || Field=="ixml" || Field=="cuexml")?"(XML data)":Chunk_Strings->Strings[Field].c_str()))<<" --> "<<(Value.empty()?"(removed)":((Field=="xmp" || Field=="axml" || Field=="ixml" || Field=="cuexml")?"(XML data)":Value_ToDisplay.To_UTF8().c_str()))<<endl;
+    Information<<(Chunks?Chunks->Global->File_Name.To_UTF8():"")<<": "<<Field<<", "<<((Chunk_Strings==NULL || Chunk_Strings->Strings[Field].empty())?"(empty)":((Field=="xmp" || Field=="axml" || Field=="ixml" || Field=="cuexml")?"(XML data)":Field=="dbmd"?"(binary data)":Chunk_Strings->Strings[Field].c_str()))<<" --> "<<(Value.empty()?"(removed)":((Field=="xmp" || Field=="axml" || Field=="ixml" || Field=="cuexml")?"(XML data)":Field=="dbmd"?"(binary data)":Value_ToDisplay.To_UTF8().c_str()))<<endl;
 
     //Special cases - Before
     if (Chunk_Strings==NULL)
@@ -4291,6 +4297,10 @@ Riff_Base::global::chunk_strings** Riff_Handler::chunk_strings_Get(const string 
     else if (Field_Lowered=="ixml")
         return &Chunks->Global->iXML;
 
+    //dbmd
+    else if (Field_Lowered=="dbmd")
+        return &Chunks->Global->dbmd;
+
     //cuexml
     else if (Field_Lowered=="cuexml")
         return &Chunks->Global->cuexml;
@@ -4343,6 +4353,7 @@ string Riff_Handler::Field_Get(const string &Field)
      || Field_Lowered=="xmp"
      || Field_Lowered=="axml"
      || Field_Lowered=="ixml"
+     || Field_Lowered=="dbmd"
      || Field_Lowered=="cuexml"
      || Field_Lowered=="chna"
      || Field_Lowered=="md5stored"
@@ -4394,6 +4405,10 @@ int32u Riff_Handler::Chunk_Name2_Get(const string &Field)
     //iXML
     else if (Field_Lowered=="ixml")
         return Elements::WAVE_iXML;
+
+    //dbmd
+    else if (Field_Lowered=="dbmd")
+        return Elements::WAVE_dbmd;
 
     //cue
     else if (Field_Lowered=="cue" || Field_Lowered=="cuexml")

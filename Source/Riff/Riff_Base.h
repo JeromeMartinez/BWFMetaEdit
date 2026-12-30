@@ -454,6 +454,7 @@ public:
         chunk_strings      * XMP;
         chunk_strings      *aXML;
         chunk_strings      *iXML;
+        chunk_strings      *dbmd;
         chunk_strings      *cuexml;
         chunk_strings      *MD5Stored;
         chunk_strings      *MD5Generated;
@@ -502,6 +503,7 @@ public:
              XMP=NULL;
             aXML=NULL;
             iXML=NULL;
+            dbmd=NULL;
             cue_=NULL;
             adtl=NULL;
             chna=NULL;
@@ -547,6 +549,7 @@ public:
             delete  XMP; // XMP=NULL;
             delete aXML; //aXML=NULL;
             delete iXML; //iXML=NULL;
+            delete dbmd; //dbmd=NULL;
             delete cue_; //cue_=NULL;
             delete adtl; //adtl=NULL;
             delete chna; //chna=NULL;

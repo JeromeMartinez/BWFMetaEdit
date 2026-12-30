@@ -154,6 +154,9 @@ int Parse(Core &C, string &Argument)
     OPTION("--out-ixml-xml",                                Out_iXML_XML)
     OPTION("--out-ixml=",                                   Out_iXML_File)
     OPTION("--out-ixml",                                    Out_iXML_cout)
+    OPTION("--in-dbmd=",                                    In_dbmd_File)
+    OPTION("--in-dbmd-remove",                              In_dbmd_Remove)
+    OPTION("--out-dbmd=",                                   Out_dbmd_File)
 
     OPTION("--in-cue=",                                     In_cue__File)
     OPTION("--in-cue-remove",                               In_cue__Remove)
@@ -862,6 +865,38 @@ CL_OPTION(Out_iXML_File)
 }
 
 //***************************************************************************
+// Options - dbmd
+//***************************************************************************
+
+//---------------------------------------------------------------------------
+CL_OPTION(In_dbmd_File)
+{
+    //Form : --in-dbmd=(FileName)
+    C.In_dbmd_FileName.assign(Argument, 10, std::string::npos);
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(In_dbmd_Remove)
+{
+    UNUSED_PARAMETER(Argument);
+
+    C.In_dbmd_Remove=true;
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(Out_dbmd_File)
+{
+    //Form : --out-dbmd=(FileName)
+    C.Out_dbmd_FileName.assign(Argument, 11, std::string::npos);
+
+    return -3; //Continue, one file mode
+}
+
+//***************************************************************************
 // Options - cue
 //***************************************************************************
 
@@ -1287,7 +1322,7 @@ CL_OPTION(Default)
         std::cerr<<Argument<<" is unknown"<<std::endl;
         return 1;
     }
-    if (Field==__T("chna")) //Not an INFO sub-chunk, read only
+    if (Field==__T("chna") || Field==__T("dbmd")) //Not an INFO sub-chunk, read only
     {
         std::cerr<<Argument<<" is unknown"<<std::endl;
         return 1;

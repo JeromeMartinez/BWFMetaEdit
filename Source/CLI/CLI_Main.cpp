@@ -112,6 +112,11 @@ int main(int argc, char* argv[])
                     std::cerr<<(Comma?",":"")<<" --out-ixml=";
                     Comma=true;
                 }
+                if (!C.Out_dbmd_FileName.empty())
+                {
+                    std::cerr<<(Comma?",":"")<<" --out-dbmd=";
+                    Comma=true;
+                }
                 if (!C.Out_aXML_FileName.empty() || C.Cout==Core::Cout_aXML)
                 {
                     std::cerr<<(Comma?",":"")<<" --out-axml=";

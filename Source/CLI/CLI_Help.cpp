@@ -165,6 +165,11 @@ std::string Help()
     ToDisplay<<"--out-iXML              Display iXML (disable others displays, allows only one input file)"<<std::endl;
     ToDisplay<<"--out-iXML=             Save iXML in specified file ('-' for current display, allows only one input file)"<<std::endl;
     ToDisplay<<"--out-iXML-xml          Save iXML in filename.iXML.xml"<<std::endl;
+    ToDisplay<<std::endl;
+    ToDisplay<<"dbmd (Dolby metadata), binary content of the chunk, not decoded:"<<std::endl;
+    ToDisplay<<"--in-dbmd=              Insert dbmd from the specified binary file"<<std::endl;
+    ToDisplay<<"--in-dbmd-remove        Remove dbmd"<<std::endl;
+    ToDisplay<<"--out-dbmd=             Save dbmd in specified binary file (allows only one input file)"<<std::endl;
     ToDisplay<<""<<std::endl;
     ToDisplay<<"*******************************************************************************"<<std::endl;
     ToDisplay<<""<<std::endl;

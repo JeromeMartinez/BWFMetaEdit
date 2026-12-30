@@ -51,6 +51,7 @@ namespace Elements
     const int32u WAVE_bext=0x62657874;
     const int32u WAVE_bxml=0x62786D6C;
     const int32u WAVE_chna=0x63686E61;
+    const int32u WAVE_dbmd=0x64626D64;
     const int32u WAVE_data=0x64617461;
     const int32u WAVE_ds64=0x64733634;
     const int32u WAVE_fact=0x66616374;
@@ -130,6 +131,7 @@ CHUNK_W(2, WAVE_FLLR);
 CHUNK_I(2, WAVE_INFO);
 CHUNK_W(3, WAVE_INFO_xxxx);
 CHUNK_W(2, WAVE_iXML);
+CHUNK_W(2, WAVE_dbmd);
 CHUNK_W(2, WAVE_MD5_);
 CHUNK_W(2, WAVE_cue_);
 CHUNK_I(2, WAVE_adtl);
