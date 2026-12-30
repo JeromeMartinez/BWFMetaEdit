@@ -52,6 +52,7 @@
                         </xsd:restriction>
                       </xsd:simpleType>
                     </xsd:element>
+                    <xsd:element maxOccurs="1" minOccurs="0" name="MD5LastVerified" type="xsd:string"/>
                     <xsd:element maxOccurs="1" minOccurs="0" name="Errors" type="xsd:string"/>
                     <xsd:element maxOccurs="1" minOccurs="0" name="Information" type="xsd:string"/>
                   </xsd:sequence>

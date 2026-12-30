@@ -441,6 +441,7 @@ public:
         int64u              File_Size;
         string              File_Date_Created;
         string              File_Date_Modified;
+        string              MD5LastVerified;
         string              UnsupportedChunks;
         ostringstream       TruncatedChunks;
         ostringstream       Trace;

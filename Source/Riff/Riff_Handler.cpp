@@ -21,6 +21,7 @@
 #include "ZenLib/File.h"
 #include "ZenLib/Dir.h"
 #include "TinyXml2/tinyxml2.h"
+#include <ctime>
 extern "C"
 {
 #include "MD5/md5.h"
@@ -514,9 +515,12 @@ bool Riff_Handler::Open_Internal(const string &FileName)
     bool ReturnValue=true;
 
     // Preserve already computed data md5
-    string MD5Generated;
+    string MD5Generated, MD5GeneratedDate;
     if (Chunks && Chunks->Global && Chunks->Global->MD5Generated)
+    {
         MD5Generated = Chunks->Global->MD5Generated->Strings["md5generated"];
+        MD5GeneratedDate = Chunks->Global->MD5Generated->Strings["md5generateddate"];
+    }
 
     //Global info
     delete Chunks; Chunks=new Riff();
@@ -526,6 +530,7 @@ bool Riff_Handler::Open_Internal(const string &FileName)
     {
         Chunks->Global->MD5Generated=new Riff_Base::global::chunk_strings;
         Chunks->Global->MD5Generated->Strings["md5generated"]=MD5Generated;
+        Chunks->Global->MD5Generated->Strings["md5generateddate"]=MD5GeneratedDate;
     }
 
     //Opening file
@@ -642,6 +647,7 @@ bool Riff_Handler::Open_Internal(const string &FileName)
                     Chunks->Global->MD5Generated->Strings["md5generated"]=Ztring().From_Number(DigestI, 16).To_UTF8();
                     while (Chunks->Global->MD5Generated->Strings["md5generated"].size()<32)
                         Chunks->Global->MD5Generated->Strings["md5generated"].insert(Chunks->Global->MD5Generated->Strings["md5generated"].begin(), '0'); //Padding with 0, this must be a 32-byte string
+                    Chunks->Global->MD5Generated->Strings["md5generateddate"]=Ztring().Date_From_Seconds_1970_Local((int32u)time(NULL)).To_UTF8();
                 }
             }
             else
@@ -903,6 +909,8 @@ bool Riff_Handler::Open_Internal(const string &FileName)
             }
             else
             {
+                if (Chunks->Global->MD5Generated)
+                    Chunks->Global->MD5LastVerified=Chunks->Global->MD5Generated->Strings["md5generateddate"];
                 Information<<Chunks->Global->File_Name.To_UTF8()<<": MD5, verified"<<endl;
                 PerFile_Information.str(string());
                 PerFile_Information<<"MD5, verified"<<endl;
@@ -1346,6 +1354,10 @@ string Riff_Handler::Get_Internal(const string &Field)
         else
             return "No";
     }
+
+    //Special case - MD5LastVerified, not stored in the file so available only if the verification was done after opening the file
+    if (Field=="MD5LastVerified")
+        return Chunks->Global->MD5LastVerified;
 
     //Special case - CueXml
     if (Field=="cuexml")
@@ -3367,6 +3379,7 @@ string Riff_Handler::Technical_Header()
     ToReturn<<"iXML"<<',';
     ToReturn<<"MD5Stored"<<',';
     ToReturn<<"MD5Generated"<<',';
+    ToReturn<<"MD5LastVerified"<<',';
     ToReturn<<"C2PA"<<',';
     ToReturn<<"Encoding"<<',';
     ToReturn<<"Errors"<<',';
@@ -3412,6 +3425,7 @@ string Riff_Handler::Technical_Get()
     List.push_back(Get_Internal("iXML").empty()?__T("No"):__T("Yes"));
     List.push_back(Ztring().From_UTF8(Get_Internal("MD5Stored")));
     List.push_back(Ztring().From_UTF8(Get_Internal("MD5Generated")));
+    List.push_back(Ztring().From_UTF8(Get_Internal("MD5LastVerified")));
     List.push_back(Ztring().From_UTF8(Get_Internal("C2PA")));
     List.push_back(Ztring().From_UTF8(Get_Internal("Encoding")));
     string Errors_Temp=PerFile_Error.str();

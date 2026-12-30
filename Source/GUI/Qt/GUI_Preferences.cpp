@@ -86,7 +86,7 @@ options Groups[Group_Max]=
 {
     {
         "Technical Metadata",
-        25,
+        26,
         {
             {"Tech_FileSize", "FileSize", Type_CheckBox, true},
             {"Tech_DateCreated", "DateCreated", Type_CheckBox, true},
@@ -108,6 +108,7 @@ options Groups[Group_Max]=
             {"Tech_iXML", "iXML", Type_CheckBox, true},
             {"Tech_MD5Stored", "MD5Stored", Type_CheckBox, true},
             {"Tech_MD5Generated", "MD5Generated", Type_CheckBox, true},
+            {"Tech_MD5LastVerified", "MD5LastVerified", Type_CheckBox, true},
             {"Tech_C2PA", "C2PA", Type_CheckBox, true},
             {"Tech_Encoding", "Encoding", Type_CheckBox, true},
             {"Tech_Errors", "Errors", Type_CheckBox, true},
