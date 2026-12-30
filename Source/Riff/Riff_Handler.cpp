@@ -970,11 +970,6 @@ bool Riff_Handler::Open_Internal(const string &FileName)
 }
 
 //---------------------------------------------------------------------------
-#if defined(ENABLE_C2PA)
-static const char* const C2PA_Warning_NoTimeStamp="C2PA, there is no timestamp in the signature, it will not be valid after the end of the certificate";
-#endif // defined(ENABLE_C2PA)
-
-//---------------------------------------------------------------------------
 bool Riff_Handler::Save()
 {
     CriticalSectionLocker CSL(CS);
@@ -1085,7 +1080,7 @@ bool Riff_Handler::Save()
 
         //The signed file is directly created from the original file, which is not modified in case of issue
         if (IsSignedOnly)
-            return Signing.Sign(this, Chunks->Global) && Save_End(C2PA_SignTA_URL.empty()?C2PA_Warning_NoTimeStamp:"");
+            return Signing.Sign(this, Chunks->Global) && Save_End(true);
     }
     #endif // defined(ENABLE_C2PA)
 
@@ -1345,22 +1340,24 @@ bool Riff_Handler::Save()
     if (WasModified)
         Information<<(Chunks?Chunks->Global->File_Name.To_UTF8():"")<<": Is modified"<<endl;
 
+    bool IsSigned=false;
     string C2PA_Warning="C2PA, the file is modified without a new signature, the existing manifest is no longer valid";
     #if defined(ENABLE_C2PA)
     //C2PA signing (on the just-written file, closed here to ensure no lock remains, before it is reopened below)
     if (!C2PA_SignManifestJson.empty())
     {
         Chunks->Global->In.Close();
-        C2PA_Warning=Signing.Sign(this, Chunks->Global) && C2PA_SignTA_URL.empty()?C2PA_Warning_NoTimeStamp:"";
+        IsSigned=Signing.Sign(this, Chunks->Global);
+        C2PA_Warning.clear(); //There is already an error if it is not signed
     }
     #endif // defined(ENABLE_C2PA)
 
-    return Save_End(C2PA_Warning);
+    return Save_End(IsSigned, C2PA_Warning);
 }
 
 //---------------------------------------------------------------------------
 //C2PA_Warning: displayed if there is a manifest
-bool Riff_Handler::Save_End(const string &C2PA_Warning)
+bool Riff_Handler::Save_End(bool IsSigned, const string &C2PA_Warning)
 {
     #if defined(ENABLE_C2PA)
     //One-shot: the manifest is consumed by this Save(), whatever the outcome
@@ -1381,6 +1378,12 @@ bool Riff_Handler::Save_End(const string &C2PA_Warning)
     {
         Warnings<<FileName<<": "<<C2PA_Warning<<endl;
         PerFile_Warning<<C2PA_Warning<<endl;
+    }
+    if (IsSigned && Chunks->Global->C2PA)
+    {
+        #if defined(ENABLE_C2PA)
+        C2PA_SignedWarnings(this, Chunks->Global);
+        #endif // defined(ENABLE_C2PA)
     }
 
     CriticalSectionLocker(Chunks->Global->CS);

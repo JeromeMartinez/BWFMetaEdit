@@ -82,5 +82,9 @@ private:
 };
 
 //---------------------------------------------------------------------------
+//Issues the user should know after a signature, the signed file must be loaded
+void C2PA_SignedWarnings(Riff_Handler* Handler, Riff_Base::global* Global);
+
+//---------------------------------------------------------------------------
 #endif // defined(ENABLE_C2PA)
 #endif // Riff_C2PA_HelpersH

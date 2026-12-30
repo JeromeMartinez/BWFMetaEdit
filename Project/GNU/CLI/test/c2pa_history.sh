@@ -54,7 +54,8 @@ EOF
 
 # file modified without signing it, then signed again: the oldest manifest is first, with its status when it was replaced
 generate tamper "${test}/one.wav" "${test}/changed.wav"
-expect_success "changed/sign" ${sign_default} --C2PA-Sign-Action=c2pa.enhanced --C2PA-Sign-Source-Type=algorithmicallyEnhanced "${test}/changed.wav"
+expect_success "changed/sign" -v ${sign_default} --C2PA-Sign-Action=c2pa.enhanced --C2PA-Sign-Source-Type=algorithmicallyEnhanced "${test}/changed.wav"
+expect_stderr "changed/sign" "changed.wav: C2PA, manifest 1 of the history: Invalid (content modified after the signature)"
 expect_success "changed" ${anchors} --out-C2PA-history="${test}/changed.csv" "${test}/changed.wav"
 expect_history "changed" "${test}/changed.csv" <<'EOF'
 assert column("Manifest") == ["1", "1", "1", "2", "2"]
@@ -170,7 +171,8 @@ expect_stderr "steps_modified" "C2PA validation failure, code: ingredient.manife
 # the issue is known by the next signer
 cp "${testfile}" "${test}/steps_known.wav"
 cp "${test}/steps_modified.c2pa" "${test}/steps_known.c2pa"
-expect_success "steps_known/sign" ${sign_step} ${anchors} --C2PA-Sign-Description=step4 "${test}/steps_known.wav"
+expect_success "steps_known/sign" -v ${sign_step} ${anchors} --C2PA-Sign-Description=step4 "${test}/steps_known.wav"
+expect_stderr "steps_known/sign" "steps_known.wav: C2PA, manifest 1 of the history: Invalid"
 check_steps "steps_known" success "Trusted" "${modified}
 assert len(steps) == 4"
 expect_stderr "steps_known" "C2PA validation warning, known by the signer of the manifest [^ ]*, code: ingredient.manifest.mismatch"

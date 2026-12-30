@@ -2609,3 +2609,15 @@ bool C2PA_Signing::Sign_Sidecar(Riff_Handler* Handler, Riff_Base::global* Global
     Handler->PerFile_Information<<"C2PA, signed, external manifest "<<RealName.To_UTF8()<<endl;
     return true;
 }
+
+//---------------------------------------------------------------------------
+void C2PA_SignedWarnings(Riff_Handler* Handler, Riff_Base::global* Global)
+{
+    if (Handler->C2PA_SignTA_URL.empty())
+        C2PA_Warning(Handler, Global, "C2PA, there is no timestamp in the signature, it will not be valid after the end of the certificate");
+
+    vector<vector<string> > History=C2PA_History(Global->C2PA->manifest, string());
+    for (size_t Pos=0; Pos<History.size(); Pos++)
+        if (!History[Pos][History_Status].compare(0, 7, "Invalid") && (!Pos || History[Pos][History_Manifest]!=History[Pos-1][History_Manifest]))
+            C2PA_Warning(Handler, Global, "C2PA, manifest "+History[Pos][History_Manifest]+" of the history: "+History[Pos][History_Status]);
+}
