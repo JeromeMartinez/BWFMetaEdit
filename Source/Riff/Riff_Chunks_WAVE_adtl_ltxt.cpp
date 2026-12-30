@@ -68,7 +68,9 @@ void Riff_WAVE_adtl_ltxt::Modify_Internal ()
 
     //Creating buffer
     Chunk.Content.Buffer_Offset=0;
-    Chunk.Content.Size=20+Item.text.size()+1;
+    Chunk.Content.Size=20;
+    if (!Item.text.empty()) //Text is optional, some readers (e.g. Adobe Audition) expect only the 20-byte fixed part if there is no text
+        Chunk.Content.Size+=Item.text.size()+1;
     delete[] Chunk.Content.Buffer; Chunk.Content.Buffer=new int8u[Chunk.Content.Size];
 
     Put_L4(Item.cuePointId);
@@ -78,8 +80,11 @@ void Riff_WAVE_adtl_ltxt::Modify_Internal ()
     Put_L2(Item.language);
     Put_L2(Item.dialect);
     Put_L2(Item.codePage);
-    Put_String(Item.text.size(), Item.text);
-    Put_L1(0x00); //ZSTR i.e. null terminated text string
+    if (!Item.text.empty())
+    {
+        Put_String(Item.text.size(), Item.text);
+        Put_L1(0x00); //ZSTR i.e. null terminated text string
+    }
 
     Chunk.Content.IsModified=true;
     Chunk.Content.Size_IsModified=true;
