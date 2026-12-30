@@ -121,6 +121,7 @@ public:
     bool            Canceled_Get();
     void            Cancel();
     bool            IsValid_Get();
+    bool            IsTruncated_Correctable_Get();
     bool            IsModified_Get();
     bool            IsReadOnly_Get();
 
@@ -130,6 +131,7 @@ public:
     bool            Overwrite_Reject;
     bool            C2PA_Reject;
     bool            NoPadding_Accept;
+    bool            Truncated_Accept;
     bool            NewChunksAtTheEnd;
     bool            GenerateMD5;
     bool            VerifyMD5;

@@ -129,7 +129,8 @@ void Riff_Base::Read (chunk &Chunk_In)
             File_in_Chunk_Content_HasPadding=true;
         else
         {
-            if (!Global->NoPadding_Accept)
+            bool Truncated_Padding=Global->Truncated_IsCorrected && Global->In.Position_Get()==Global->In.Size_Get(); //Padding byte is part of the missing bytes
+            if (!Global->NoPadding_Accept && !Truncated_Padding)
             {
                 ostringstream message;
                 message << Ztring().From_CC4(Chunk.Header.Name).To_UTF8()
@@ -139,7 +140,8 @@ void Riff_Base::Read (chunk &Chunk_In)
                 throw exception_valid(message.str());
             }
             //Log
-            Global->NoPadding_IsCorrected=true;
+            if (!Truncated_Padding)
+                Global->NoPadding_IsCorrected=true;
 
             Chunk.Content.IsModified=true;
             Chunk.Content.Size_IsModified=true;
@@ -238,6 +240,16 @@ bool Riff_Base::Read_Header (chunk &NewChunk)
                                << " bytes, but is "
                                << Global->In.Size_Get()-Global->In.Position_Get()
                                << " bytes.";
+
+        //Only the size of the RIFF and audio data is corrected, truncated metadata is not usable
+        Global->Truncated_IsCorrectable=NewChunk.Header.List==Elements::RIFF || (NewChunk.Header.Level==2 && NewChunk.Header.Name==Elements::WAVE_data && !Global->IsRF64 && !Global->IsBW64);
+        if (Global->Truncated_Accept && Global->Truncated_IsCorrectable)
+        {
+            Global->Truncated_IsCorrected=true;
+            NewChunk.Content.Size=Global->In.Size_Get()-Global->In.Position_Get();
+            NewChunk.Content.IsModified=true; //Forcing write of the right size
+            NewChunk.Content.Size_IsModified=true;
+        }
     }
 
     return true;

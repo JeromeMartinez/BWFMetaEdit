@@ -136,6 +136,7 @@ Core::Core()
     Overwrite_Reject=false;
     C2PA_Reject=false;
     NoPadding_Accept=false;
+    Truncated_Accept=false;
     Errors_Continue=false;
     FileNotValid_Skip=false;
     WrongExtension_Skip=false;
@@ -407,7 +408,10 @@ float Core::Menu_File_Open_Files_Finish_Middle ()
             }
 
             //Reading
-            if (!Handler->second.Riff->Open(Handler->first))
+            bool Open_Result=Handler->second.Riff->Open(Handler->first);
+            if (!Handler->second.Riff->IsValid_Get() && !Handler->second.Riff->Canceled_Get() && Handler->second.Changes_Requested())
+                Handler->second.Riff->Errors<<Handler->first<<": changes are not saved because this file is invalid"<<(Handler->second.Riff->IsTruncated_Correctable_Get()?" (--accept-truncated option allows changes to truncated files)":"")<<endl;
+            if (!Open_Result)
             {
                 StdAll(Handler);
                 if ((FileNotValid_Skip && !Handler->second.Riff->IsValid_Get()) ||(!Errors_Continue && Text_stderr_Updated))
@@ -2556,6 +2560,7 @@ void Core::Options_Update(handlers::iterator &Handler)
         Handler->second.Riff->Overwrite_Reject=Overwrite_Reject;
         Handler->second.Riff->C2PA_Reject=C2PA_Reject;
         Handler->second.Riff->NoPadding_Accept=NoPadding_Accept;
+        Handler->second.Riff->Truncated_Accept=Truncated_Accept;
         Handler->second.Riff->NewChunksAtTheEnd=NewChunksAtTheEnd;
         Handler->second.Riff->GenerateMD5=GenerateMD5;
         Handler->second.Riff->VerifyMD5=VerifyMD5;

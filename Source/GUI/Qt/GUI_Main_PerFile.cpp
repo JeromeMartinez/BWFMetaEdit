@@ -232,7 +232,12 @@ Q_INVOKABLE QString PerFileModel::lastValidationWarning(const QString& FileName)
 //---------------------------------------------------------------------------
 Q_INVOKABLE QString PerFileModel::errors(const QString& FileName) const
 {
-    return Get_Technical_Field(FileName, "Errors");
+    QString ToReturn=Get_Technical_Field(FileName, "Errors");
+    if (!ToReturn.isEmpty() && !valid(FileName))
+        ToReturn+=" This file is invalid, it can not be modified."
+                  " If it is truncated and you want to force a change to this file, please enable \"Allow changes to invalid files if they are truncated\" in the preferences, then close and open the file again,"
+                  " but be aware that the indication that the file is invalid is lost when the file is saved.";
+    return ToReturn;
 }
 
 //---------------------------------------------------------------------------

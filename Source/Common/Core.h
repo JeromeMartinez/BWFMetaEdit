@@ -123,6 +123,7 @@ public:
     bool                                Overwrite_Reject;
     bool                                C2PA_Reject;
     bool                                NoPadding_Accept;
+    bool                                Truncated_Accept;
     bool                                Errors_Continue;
     bool                                FileNotValid_Skip;
     bool                                WrongExtension_Skip;
@@ -247,6 +248,16 @@ protected:
         ~handler()
         {
             delete Riff; //Riff=NULL;
+        }
+
+        bool Changes_Requested() const
+        {
+            return !In_Core.empty() || !In_Core_Append.empty() || In_Core_Remove
+                || In__PMX_Remove || In__PMX_XML || !In__PMX_FileName.empty()
+                || In_aXML_Remove || In_aXML_XML || !In_aXML_FileName.empty()
+                || In_iXML_Remove || In_iXML_XML || !In_iXML_FileName.empty()
+                || In_cue__Remove || In_cue__XML || !In_cue__FileName.empty()
+                || In_CSET_Remove || !In_Chunks_Remove.empty();
         }
     };
     typedef map<string, handler> handlers;

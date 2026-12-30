@@ -33,6 +33,10 @@ BWF MetaEdit supports traditional WAV files as well as RF64 files (an adjustment
 
 The RIFF structure requires that any odd-byte length chunk be followed by a single NULL byte. Occasionally audio applications do not adhere to this rule. The error created by this can impede the reading of any chunk following the odd-byte length chunk. BWF MetaEdit tests each odd byte length chunk to ensure that it is followed by a single NULL byte, if it doesn't then BWF MetaEdit can continue to read the file with this option enabled. If such a file is edited BWF MetaEdit will then insert the additional 'padding byte' where necessary to correct the error.
 <p></p>
+<b>Allow changes to invalid files if they are truncated</b><br/>
+
+By default, an invalid file can not be modified. With this option enabled, a file in which the audio data is shorter than the declared size (e.g. after an incomplete copy) can be modified, the RIFF and data chunks having their size corrected when the file is saved. Be aware that the missing audio data is not recovered and that, once the file is saved, there is no more indication that the file was truncated. Files with other kinds of errors can not be modified. (command line: --accept-truncated)
+<p></p>
 <b>Skip non-valid files</b>
 <br/>
 Any non-valid file will not open in BWF MetaEdit. This is helpful when opening a large mixed directory in BWF MetaEdit. Non-valid files can include audio files with issues such as incorrect size declaration or truncated data. 

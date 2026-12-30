@@ -464,6 +464,9 @@ public:
         bool                CSET_Present;
         bool                NoPadding_Accept;
         bool                NoPadding_IsCorrected;
+        bool                Truncated_Accept;
+        bool                Truncated_IsCorrectable;
+        bool                Truncated_IsCorrected;
         bool                RF64DataSize_IsCorrected;
         bool                NewChunksAtTheEnd;
         bool                GenerateMD5;
@@ -512,6 +515,9 @@ public:
             CSET_Present=false;
             NoPadding_Accept=false;
             NoPadding_IsCorrected=false;
+            Truncated_Accept=false;
+            Truncated_IsCorrectable=false;
+            Truncated_IsCorrected=false;
             RF64DataSize_IsCorrected=false;
             NewChunksAtTheEnd=false;
             GenerateMD5=false;

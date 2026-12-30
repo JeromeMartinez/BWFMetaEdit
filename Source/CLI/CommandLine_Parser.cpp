@@ -94,6 +94,7 @@ int Parse(Core &C, string &Argument)
     OPTION("--reject-overwrite",                            Overwrite_Reject)
     OPTION("--reject-c2pa",                                 C2PA_Reject)
     OPTION("--accept-nopadding",                            NoPadding_Accept)
+    OPTION("--accept-truncated",                            Truncated_Accept)
     OPTION("--continue-errors",                             Errors_Continue)
 
     OPTION("--append",                                      Append)
@@ -251,6 +252,16 @@ CL_OPTION(NoPadding_Accept)
     UNUSED_PARAMETER(Argument);
 
     C.NoPadding_Accept=true;
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(Truncated_Accept)
+{
+    UNUSED_PARAMETER(Argument);
+
+    C.Truncated_Accept=true;
 
     return -2; //Continue
 }

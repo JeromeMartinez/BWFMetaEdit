@@ -200,6 +200,7 @@ public Q_SLOTS:
     void OnMenu_Options_VerifyC2PA                  (bool);
     #endif // defined(ENABLE_C2PA)
     void OnMenu_Options_NoPadding_Accept            (bool);
+    void OnMenu_Options_Truncated_Accept            (bool);
     void OnMenu_Options_FileNotValid_Skip           (bool);
     void OnMenu_Options_WrongExtension_Skip         (bool);
     void OnMenu_Options_NewChunksAtTheEnd           (bool);

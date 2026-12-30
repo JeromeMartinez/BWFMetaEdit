@@ -45,6 +45,7 @@ CL_OPTION(riff2rf64_Reject);
 CL_OPTION(Overwrite_Reject);
 CL_OPTION(C2PA_Reject);
 CL_OPTION(NoPadding_Accept);
+CL_OPTION(Truncated_Accept);
 CL_OPTION(Errors_Continue);
 CL_OPTION(Append);
 CL_OPTION(Log_cout);

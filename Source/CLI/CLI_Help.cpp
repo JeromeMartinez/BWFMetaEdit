@@ -43,6 +43,7 @@ std::string Help()
     ToDisplay<<""<<std::endl;
     ToDisplay<<"                        Accept file if:"<<std::endl;
     ToDisplay<<"--accept-nopadding      Padding byte is missing"<<std::endl;
+    ToDisplay<<"--accept-truncated      Audio data is truncated (sizes are corrected when the file is saved)"<<std::endl;
     ToDisplay<<""<<std::endl;
     ToDisplay<<"                        Continue parsing if:"<<std::endl;
     ToDisplay<<"--continue-errors       There is an error in one or more input files"<<std::endl;

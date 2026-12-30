@@ -188,6 +188,7 @@ options Groups[Group_Max]=
             {"File_Riff2Rf64_Reject", "Reject file if transformation to RF64 or BW64 is requested", Type_CheckBox, false},
             {"File_Overwrite_Reject", "Prevent overwrite of existing data", Type_CheckBox, false},
             {"File_NoPadding_Accept", "Accept file if padding byte is missing", Type_CheckBox, false},
+            {"File_Truncated_Accept", "Allow changes to invalid files if they are truncated", Type_CheckBox, false},
             {"File_FileNotValid_Skip", "Skip non-valid files", Type_CheckBox, false},
             {"File_WrongExtension_Skip", "Skip files with no .wav extension", Type_CheckBox, true},
             {"File_NewChunksAtTheEnd", "Place new or expanded BEXT and LIST-INFO chunks at the end of the file", Type_CheckBox, true},

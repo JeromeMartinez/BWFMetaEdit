@@ -387,6 +387,7 @@ void GUI_Main::Menu_Create()
     #endif // defined(C2PA_DYNAMIC_LOADING)
     #endif // defined(ENABLE_C2PA)
     connect(Menu_Fields_CheckBoxes[Group_File*options::MaxCount+Option_File_NoPadding_Accept                  ], SIGNAL(toggled(bool)), this, SLOT(OnMenu_Options_NoPadding_Accept(bool)));
+    connect(Menu_Fields_CheckBoxes[Group_File*options::MaxCount+Option_File_Truncated_Accept                  ], SIGNAL(toggled(bool)), this, SLOT(OnMenu_Options_Truncated_Accept(bool)));
     connect(Menu_Fields_CheckBoxes[Group_File*options::MaxCount+Option_File_FileNotValid_Skip                 ], SIGNAL(toggled(bool)), this, SLOT(OnMenu_Options_FileNotValid_Skip(bool)));
     connect(Menu_Fields_CheckBoxes[Group_File*options::MaxCount+Option_File_WrongExtension_Skip               ], SIGNAL(toggled(bool)), this, SLOT(OnMenu_Options_WrongExtension_Skip(bool)));
     connect(Menu_Fields_CheckBoxes[Group_File*options::MaxCount+Option_File_NewChunksAtTheEnd                 ], SIGNAL(toggled(bool)), this, SLOT(OnMenu_Options_NewChunksAtTheEnd(bool)));
@@ -1447,6 +1448,12 @@ void GUI_Main::OnMenu_Options_VerifyC2PA(bool)
 void GUI_Main::OnMenu_Options_NoPadding_Accept(bool)
 {
     C->NoPadding_Accept=Menu_Fields_CheckBoxes[Group_File*options::MaxCount+Option_File_NoPadding_Accept]->isChecked();
+}
+
+//---------------------------------------------------------------------------
+void GUI_Main::OnMenu_Options_Truncated_Accept(bool)
+{
+    C->Truncated_Accept=Menu_Fields_CheckBoxes[Group_File*options::MaxCount+Option_File_Truncated_Accept]->isChecked();
 }
 
 //---------------------------------------------------------------------------

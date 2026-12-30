@@ -290,6 +290,7 @@ Riff_Handler::Riff_Handler ()
     Overwrite_Reject=false;
     C2PA_Reject=false;
     NoPadding_Accept=false;
+    Truncated_Accept=false;
     NewChunksAtTheEnd=false;
     GenerateMD5=false;
     VerifyMD5=false;
@@ -671,6 +672,12 @@ bool Riff_Handler::Open_Internal(const string &FileName)
         {
             Information<<Chunks->Global->File_Name.To_UTF8()<<": no-padding correction"<<endl;
             PerFile_Information<<"no-padding correction"<<endl;
+        }
+
+        if (Chunks->Global->Truncated_IsCorrected)
+        {
+            Warnings<<Chunks->Global->File_Name.To_UTF8()<<": file is truncated ("<<Chunks->Global->TruncatedChunks.str()<<"), sizes are corrected if the file is saved"<<endl;
+            PerFile_Warning<<"file is truncated ("<<Chunks->Global->TruncatedChunks.str()<<"), sizes are corrected if the file is saved"<<endl;
         }
 
         if (Chunks->Global->RF64DataSize_IsCorrected)
@@ -3554,6 +3561,14 @@ bool Riff_Handler::IsValid_Get()
     return File_IsValid;
 }
 
+//---------------------------------------------------------------------------
+bool Riff_Handler::IsTruncated_Correctable_Get()
+{
+    CriticalSectionLocker CSL(CS);
+
+    return Chunks && Chunks->Global && Chunks->Global->Truncated_IsCorrectable;
+}
+
 //***************************************************************************
 // Helpers - Per item
 //***************************************************************************
@@ -3811,6 +3826,7 @@ void Riff_Handler::Options_Update_Internal(bool Update)
         return;
 
     Chunks->Global->NoPadding_Accept=NoPadding_Accept;
+    Chunks->Global->Truncated_Accept=Truncated_Accept;
     Chunks->Global->NewChunksAtTheEnd=NewChunksAtTheEnd;
     Chunks->Global->GenerateMD5=GenerateMD5;
     Chunks->Global->VerifyMD5=VerifyMD5;
