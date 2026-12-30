@@ -196,7 +196,8 @@ std::string Help()
     ToDisplay<<"                        modified fields if there are other modifications. An existing C2PA manifest is"<<std::endl;
     ToDisplay<<"                        kept as history. The MD5 of the audio data is added if it is computed at the"<<std::endl;
     ToDisplay<<"                        same time (--MD5-Verify, --MD5-Embed...)"<<std::endl;
-    ToDisplay<<"                        Requires --C2PA-Sign-Certificate= and --C2PA-Sign-Key="<<std::endl;
+    ToDisplay<<"                        Requires --C2PA-Sign-Certificate=, --C2PA-Sign-Algorithm=, and --C2PA-Sign-Key="<<std::endl;
+    ToDisplay<<"                        or --C2PA-Sign-Command="<<std::endl;
     ToDisplay<<"--C2PA-Sign-Manifest=   Same as --C2PA-Sign, with the path to a JSON C2PA manifest definition"<<std::endl;
     ToDisplay<<"                        (claim_generator_info, title, assertions...); claim_generator_info, title and"<<std::endl;
     ToDisplay<<"                        format default to BWFMetaEdit/<version>, the file name and 'audio/x-wav' if not"<<std::endl;
@@ -206,6 +207,12 @@ std::string Help()
     ToDisplay<<"                        history"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Certificate= Path to the PEM signing certificate (chain)"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Key=        Path to the PEM private key"<<std::endl;
+    ToDisplay<<"--C2PA-Sign-Command=    Command line used instead of --C2PA-Sign-Key=, for a private key which is not"<<std::endl;
+    ToDisplay<<"                        readable (HSM, key management service, encrypted file...). It receives the data"<<std::endl;
+    ToDisplay<<"                        to sign (not its hash) in its standard input, and must write the signature"<<std::endl;
+    ToDisplay<<"                        (binary) in its standard output. It is called twice per file if the metadata"<<std::endl;
+    ToDisplay<<"                        is modified, the first time for checking that signing is possible"<<std::endl;
+    ToDisplay<<"                        e.g. for es256: \"openssl dgst -sha256 -sign key.pem\""<<std::endl;
     ToDisplay<<"--C2PA-Sign-Algorithm=  Signing algorithm (e.g. es256)"<<std::endl;
     ToDisplay<<"--C2PA-Sign-Sidecar     Write the signed manifest in an external file, same name as the file with .c2pa as"<<std::endl;
     ToDisplay<<"                        extension, instead of in the file. The file is not written if its metadata is"<<std::endl;

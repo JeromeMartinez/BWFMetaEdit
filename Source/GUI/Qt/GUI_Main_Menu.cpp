@@ -608,7 +608,7 @@ void GUI_Main::OnMenu_File_Save_All()
 //---------------------------------------------------------------------------
 void GUI_Main::OnMenu_File_C2PA_SignAll()
 {
-    if (C->C2PA_SignCertificate.empty() || C->C2PA_SignPrivateKey.empty())
+    if (C->C2PA_SignCertificate.empty() || (C->C2PA_SignPrivateKey.empty() && C->C2PA_SignCommand.empty()))
     {
         QMessageBox::information(this, tr("Sign all open files"), tr("Configure a signing certificate and private key in Preferences → C2PA first."));
         return;

@@ -161,8 +161,8 @@ GUI_Main_xxxx_C2PADialog::GUI_Main_xxxx_C2PADialog(Core* _C, const std::string &
         Dialog->addButton(Create, QDialogButtonBox::ActionRole);
         Dialog->addButton(Import, QDialogButtonBox::ActionRole);
         QString Tip;
-        if (C->C2PA_SignCertificate.empty() || C->C2PA_SignPrivateKey.empty())
-            Tip=tr("Configure a signing certificate and private key in Preferences → C2PA first.");
+        if (C->C2PA_SignCertificate.empty() || (C->C2PA_SignPrivateKey.empty() && C->C2PA_SignCommand.empty()))
+            Tip=tr("Configure a signing certificate and private key (or signing command) in Preferences → C2PA first.");
         else if (Storage_Get(C, FileName)==Storage_None)
             Tip=tr("The manifest in this file can not be replaced, because the file is read only or is a RF64 or BW64 file.");
         Create->setEnabled(Tip.isEmpty());

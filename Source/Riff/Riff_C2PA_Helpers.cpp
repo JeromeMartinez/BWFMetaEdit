@@ -7,10 +7,19 @@
 #include "ThirdParty/json/json.h"
 #include "c2pa.h"
 #include <algorithm>
+#include <cerrno>
 #include <cstdlib>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
+
+#if defined(_WIN32) || defined(WIN32)
+    #undef __TEXT
+    #include <windows.h>
+#else
+    #include <sys/wait.h>
+    #include <unistd.h>
+#endif
 
 #include "ZenLib/Ztring.h"
 #include "ZenLib/File.h"
@@ -37,8 +46,6 @@ struct C2PA_MemoryStreamContext
 
 #if defined(C2PA_DYNAMIC_LOADING)
 #if defined(_WIN32) || defined(WIN32)
-    #undef __TEXT
-    #include <windows.h>
     static HMODULE C2PA_Module=NULL;
     #if !defined(_UNICODE)
         #define C2PA_DLL_NAME "c2pa_c.dll"
@@ -77,6 +84,7 @@ static decltype(&c2pa_error)                    p_c2pa_error=NULL;
 static decltype(&c2pa_builder_from_context)     p_c2pa_builder_from_context=NULL;
 static decltype(&c2pa_builder_with_definition)  p_c2pa_builder_with_definition=NULL;
 static decltype(&c2pa_signer_from_info)         p_c2pa_signer_from_info=NULL;
+static decltype(&c2pa_signer_create)            p_c2pa_signer_create=NULL;
 static decltype(&c2pa_builder_sign)             p_c2pa_builder_sign=NULL;
 static decltype(&c2pa_builder_add_ingredient_from_stream) p_c2pa_builder_add_ingredient_from_stream=NULL;
 static decltype(&c2pa_builder_add_resource) p_c2pa_builder_add_resource=NULL;
@@ -102,6 +110,7 @@ static decltype(&c2pa_builder_sign_embeddable) p_c2pa_builder_sign_embeddable=NU
 #define c2pa_builder_from_context               p_c2pa_builder_from_context
 #define c2pa_builder_with_definition            p_c2pa_builder_with_definition
 #define c2pa_signer_from_info                   p_c2pa_signer_from_info
+#define c2pa_signer_create                      p_c2pa_signer_create
 #define c2pa_builder_sign                       p_c2pa_builder_sign
 #define c2pa_builder_add_ingredient_from_stream p_c2pa_builder_add_ingredient_from_stream
 #define c2pa_builder_add_resource               p_c2pa_builder_add_resource
@@ -161,6 +170,7 @@ bool C2PA_Load()
     C2PA_SYM(c2pa_builder_from_context)
     C2PA_SYM(c2pa_builder_with_definition)
     C2PA_SYM(c2pa_signer_from_info)
+    C2PA_SYM(c2pa_signer_create)
     C2PA_SYM(c2pa_builder_sign)
     C2PA_SYM(c2pa_builder_add_ingredient_from_stream)
     C2PA_SYM(c2pa_builder_add_resource)
@@ -208,6 +218,7 @@ void C2PA_Unload()
     p_c2pa_builder_from_context=NULL;
     p_c2pa_builder_with_definition=NULL;
     p_c2pa_signer_from_info=NULL;
+    p_c2pa_signer_create=NULL;
     p_c2pa_builder_sign=NULL;
     p_c2pa_builder_add_ingredient_from_stream=NULL;
     p_c2pa_builder_add_resource=NULL;
@@ -402,6 +413,7 @@ static bool C2PA_IsRiff(FILE* F)
 }
 
 //---------------------------------------------------------------------------
+static string C2PA_CommandIssue; //Issue with the signing command, the library reports only that there is no signature
 static string C2PA_LastError()
 {
     string ToReturn;
@@ -410,6 +422,11 @@ static string C2PA_LastError()
     {
         ToReturn=Error;
         c2pa_free(Error);
+    }
+    if (!C2PA_CommandIssue.empty())
+    {
+        ToReturn=C2PA_CommandIssue;
+        C2PA_CommandIssue.clear();
     }
     return ToReturn;
 }
@@ -1192,8 +1209,150 @@ static int64_t C2PA_BuilderSign(C2paBuilder* Builder, C2paSigner* Signer, C2paSt
 }
 
 //---------------------------------------------------------------------------
+//Runs a command line with the shell of the system, for getting the signature of the data sent to its standard input
+//Returns the issue, or an empty string if there is no issue
+static string C2PA_CommandRun(const string& Command, const string& Input, string& Output)
+{
+    static const size_t Output_Size_Max=0x10000; //Far more than what is expected
+    static const char* const Issue="unable to run the signing command";
+    char Buffer[0x1000];
+    int Status=-1;
+
+    #if defined(_WIN32) || defined(WIN32)
+    SECURITY_ATTRIBUTES Attributes={sizeof(SECURITY_ATTRIBUTES), NULL, TRUE};
+    HANDLE Input_Read, Input_Write, Output_Read, Output_Write;
+    if (!CreatePipe(&Input_Read, &Input_Write, &Attributes, (DWORD)Input.size()+1)) //All the input is in the buffer, so there is no deadlock if the command does not read it
+        return Issue;
+    if (!CreatePipe(&Output_Read, &Output_Write, &Attributes, 0))
+    {
+        CloseHandle(Input_Read);
+        CloseHandle(Input_Write);
+        return Issue;
+    }
+    SetHandleInformation(Input_Write, HANDLE_FLAG_INHERIT, 0);
+    SetHandleInformation(Output_Read, HANDLE_FLAG_INHERIT, 0);
+
+    STARTUPINFOW Info;
+    memset(&Info, 0, sizeof(Info));
+    Info.cb=sizeof(Info);
+    Info.dwFlags=STARTF_USESTDHANDLES;
+    Info.hStdInput=Input_Read;
+    Info.hStdOutput=Output_Write;
+    Info.hStdError=GetStdHandle(STD_ERROR_HANDLE);
+    PROCESS_INFORMATION Process;
+    wstring CommandLine=L"cmd.exe /S /C \""+Ztring().From_UTF8(Command).To_Unicode()+L'"';
+    BOOL IsOk=CreateProcessW(NULL, &CommandLine[0], NULL, NULL, TRUE, CREATE_NO_WINDOW, NULL, NULL, &Info, &Process);
+    CloseHandle(Input_Read);
+    CloseHandle(Output_Write);
+    DWORD Size;
+    if (IsOk)
+        WriteFile(Input_Write, Input.data(), (DWORD)Input.size(), &Size, NULL); //If it fails, there is no valid signature
+    CloseHandle(Input_Write);
+    while (IsOk && Output.size()<Output_Size_Max && ReadFile(Output_Read, Buffer, sizeof(Buffer), &Size, NULL) && Size)
+        Output.append(Buffer, Size);
+    CloseHandle(Output_Read);
+    if (IsOk)
+    {
+        DWORD Code;
+        WaitForSingleObject(Process.hProcess, INFINITE);
+        if (GetExitCodeProcess(Process.hProcess, &Code))
+            Status=(int)Code;
+        CloseHandle(Process.hThread);
+        CloseHandle(Process.hProcess);
+    }
+    #else
+    FILE* Input_File=tmpfile(); //Not a pipe, so there is no deadlock if the command does not read it
+    int Output_Pipe[2];
+    if (!Input_File || fwrite(Input.data(), 1, Input.size(), Input_File)!=Input.size() || fflush(Input_File) || lseek(fileno(Input_File), 0, SEEK_SET) || pipe(Output_Pipe))
+    {
+        if (Input_File)
+            fclose(Input_File);
+        return Issue;
+    }
+
+    pid_t Process=fork();
+    if (!Process)
+    {
+        if (dup2(fileno(Input_File), STDIN_FILENO)<0 || dup2(Output_Pipe[1], STDOUT_FILENO)<0)
+            _exit(127);
+        close(Output_Pipe[0]);
+        close(Output_Pipe[1]);
+        execl("/bin/sh", "sh", "-c", Command.c_str(), (char*)NULL);
+        _exit(127);
+    }
+    fclose(Input_File);
+    close(Output_Pipe[1]);
+    while (Process>0 && Output.size()<Output_Size_Max)
+    {
+        ssize_t Size=read(Output_Pipe[0], Buffer, sizeof(Buffer));
+        if (Size>0)
+            Output.append(Buffer, Size);
+        else if (!Size || errno!=EINTR)
+            break;
+    }
+    close(Output_Pipe[0]);
+    if (Process>0)
+    {
+        int Info=0;
+        pid_t Result;
+        do
+            Result=waitpid(Process, &Info, 0);
+        while (Result<0 && errno==EINTR);
+        if (Result==Process && WIFEXITED(Info))
+            Status=WEXITSTATUS(Info);
+    }
+    #endif
+
+    if (Status<0)
+        return Issue;
+    if (Status)
+        return "the signing command failed (exit code "+Ztring::ToZtring(Status).To_UTF8()+")";
+    if (Output.empty())
+        return "the signing command does not provide a signature";
+    return string();
+}
+
+//---------------------------------------------------------------------------
+static intptr_t C2PA_CommandCallback(const void* Context, const unsigned char* Data, uintptr_t Size, unsigned char* Signature, uintptr_t Signature_Size_Max)
+{
+    string Output;
+    C2PA_CommandIssue=C2PA_CommandRun(((const Riff_Handler*)Context)->C2PA_SignCommand, string((const char*)Data, Size), Output);
+    if (C2PA_CommandIssue.empty() && Output.size()>Signature_Size_Max)
+        C2PA_CommandIssue="the signing command provides something else than a signature";
+    if (!C2PA_CommandIssue.empty())
+        return -1;
+    memcpy(Signature, Output.data(), Output.size());
+    return (intptr_t)Output.size();
+}
+
+//---------------------------------------------------------------------------
 static C2paSigner* C2PA_SignerNew(Riff_Handler* Handler, const string& TA_URL)
 {
+    if (!Handler->C2PA_SignCommand.empty())
+    {
+        static const struct
+        {
+            const char*     Name;
+            C2paSigningAlg  Value;
+        }
+        Algorithms[]=
+        {
+            {"es256",   Es256},
+            {"es384",   Es384},
+            {"es512",   Es512},
+            {"ps256",   Ps256},
+            {"ps384",   Ps384},
+            {"ps512",   Ps512},
+            {"ed25519", Ed25519},
+        };
+        string Name=Ztring().From_UTF8(Handler->C2PA_SignAlgorithm).MakeLowerCase().To_UTF8();
+        for (size_t Pos=0; Pos<sizeof(Algorithms)/sizeof(*Algorithms); Pos++)
+            if (Name==Algorithms[Pos].Name)
+                return c2pa_signer_create(Handler, C2PA_CommandCallback, Algorithms[Pos].Value, Handler->C2PA_SignCertificate.c_str(), TA_URL.empty()?NULL:TA_URL.c_str());
+        C2PA_CommandIssue="unknown algorithm "+Handler->C2PA_SignAlgorithm;
+        return NULL;
+    }
+
     C2paSignerInfo SignerInfo;
     SignerInfo.alg=Handler->C2PA_SignAlgorithm.c_str();
     SignerInfo.sign_cert=Handler->C2PA_SignCertificate.c_str();
@@ -1324,9 +1483,9 @@ bool C2PA_Signing::Prepare(Riff_Handler* Handler, Riff_Base::global* Global, con
         C2PA_Error(Handler, Global, "C2PA signing, the C2PA library is not available");
         return false;
     }
-    if (Handler->C2PA_SignAlgorithm.empty() || Handler->C2PA_SignCertificate.empty() || Handler->C2PA_SignPrivateKey.empty())
+    if (Handler->C2PA_SignAlgorithm.empty() || Handler->C2PA_SignCertificate.empty() || (Handler->C2PA_SignPrivateKey.empty() && Handler->C2PA_SignCommand.empty()))
     {
-        C2PA_Error(Handler, Global, "C2PA signing, missing algorithm, certificate or private key (see --C2PA-Sign-Algorithm=, --C2PA-Sign-Certificate= and --C2PA-Sign-Key=)");
+        C2PA_Error(Handler, Global, "C2PA signing, missing algorithm, certificate or private key (see --C2PA-Sign-Algorithm=, --C2PA-Sign-Certificate=, and --C2PA-Sign-Key= or --C2PA-Sign-Command=)");
         return false;
     }
 

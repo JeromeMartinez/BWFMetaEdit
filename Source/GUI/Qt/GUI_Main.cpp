@@ -577,6 +577,13 @@ void GUI_Main::C2PA_SignPrivateKey_Set(const string &Value)
 }
 
 //---------------------------------------------------------------------------
+void GUI_Main::C2PA_SignCommand_Set(const string &Value)
+{
+    C->C2PA_SignCommand=Value;
+    C->Menu_File_Options_Update();
+}
+
+//---------------------------------------------------------------------------
 void GUI_Main::C2PA_SignAlgorithm_Set(const string &Value)
 {
     C->C2PA_SignAlgorithm=Value;

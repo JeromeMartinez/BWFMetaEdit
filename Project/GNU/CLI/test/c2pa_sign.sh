@@ -74,6 +74,33 @@ expect_stderr "timestamp" "C2PA signing failed, the file is modified but not sig
 expect_success "timestamp" --out-tech "${testfile}"
 expect_status "timestamp" "No"
 
+# private key used by a command, called once if the file is not modified, else twice. Spaces in the option
+testfile="${test}/command.wav"
+cat > "${test}/command.sh" <<EOF
+echo call >> "${test}/calls"
+exec openssl dgst -sha256 -sign "\${1}"
+EOF
+sign_command() { # name, count of calls, command, other options
+    local name="${1}" ; local count="${2}" ; local command="${3}" ; shift 3
+    cp "${original}" "${testfile}"
+    : > "${test}/calls"
+    LC_ALL=C.UTF-8 bwfmetaedit --C2PA-Sign --C2PA-Sign-Certificate="${test}/signer.pem" --C2PA-Sign-Algorithm=es256 --C2PA-Sign-Command="${command}" "$@" "${testfile}" >/dev/null 2>"${test}/stderr"
+    local result=$?
+    [ "$(wc -l < "${test}/calls")" -eq "${count}" ] || error "${test}/command/${name}" "unexpected count of calls: $(wc -l < "${test}/calls")"
+    return ${result}
+}
+sign_command "signed" 1 "sh ${test}/command.sh ${test}/signer.key" || error "${test}/command/signed" "command failed: $(cat "${test}/stderr")"
+expect_trusted "command/signed" "${testfile}"
+sign_command "modified" 2 "sh ${test}/command.sh ${test}/signer.key" --IART=artist || error "${test}/command/modified" "command failed: $(cat "${test}/stderr")"
+expect_trusted "command/modified" "${testfile}"
+sign_command "failure" 1 "sh ${test}/command.sh ${test}/signer.key ; exit 3" --IART=artist && error "${test}/command/failure" "command succeeded"
+grep -q "the file is not modified: the signing command failed (exit code 3)" "${test}/stderr" || error "${test}/command/failure" "reason not displayed: $(cat "${test}/stderr")"
+expect_same "command/failure" "${original}" "${testfile}"
+sign_command "other-key" 1 "sh ${test}/command.sh ${test}/ca.key" --IART=artist && error "${test}/command/other-key" "command succeeded"
+expect_same "command/other-key" "${original}" "${testfile}"
+sign_command "no-output" 0 "true" --IART=artist && error "${test}/command/no-output" "command succeeded"
+expect_same "command/no-output" "${original}" "${testfile}"
+
 # --reject-c2pa also rejects a new signature
 testfile="${test}/reject.wav"
 cp "${signed}" "${testfile}"

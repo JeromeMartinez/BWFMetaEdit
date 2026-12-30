@@ -631,6 +631,8 @@ void GUI_Preferences::OnLoad()
     }
     else
         Main->C2PA_SignPrivateKey_Set(string());
+    C2PA_SignCommand_Edit->setText(QString::fromUtf8(QByteArray::fromBase64(Config("C2PA_SignCommand").To_UTF8().c_str())));
+    Main->C2PA_SignCommand_Set(C2PA_SignCommand_Edit->text().toUtf8().data());
     {
         string Algorithm=Config("C2PA_SignAlgorithm").empty()?string("es256"):Config("C2PA_SignAlgorithm").To_UTF8();
         int Index=C2PA_SignAlgorithm_Combo->findData(QString::fromStdString(Algorithm));
@@ -802,6 +804,15 @@ void GUI_Preferences::OnSave()
         Content+=Ztring().From_UTF8(QString(QByteArray(C->C2PA_SignPrivateKey.data(), (int)C->C2PA_SignPrivateKey.size()).toBase64()).toStdString());
         Content+=EOL;
         Prefs.Write(Content);
+    }
+    {
+        Ztring Content;
+        Content+=__T("C2PA_SignCommand");
+        Content+=__T(" = ");
+        Content+=Ztring().From_UTF8(C2PA_SignCommand_Edit->text().toUtf8().toBase64().data()); //May contain separators of the config file
+        Content+=EOL;
+        Prefs.Write(Content);
+        Main->C2PA_SignCommand_Set(C2PA_SignCommand_Edit->text().toUtf8().data());
     }
     {
         Ztring Content;
@@ -1442,6 +1453,10 @@ void GUI_Preferences::Create()
     C2PA_SignPrivateKey_Browse=new QPushButton(QCommonStyle().standardIcon(QStyle::SP_FileIcon), "Browse...");
     connect(C2PA_SignPrivateKey_Browse, SIGNAL(clicked(bool)), this, SLOT(OnC2PA_SignPrivateKey_BrowseClicked(bool)));
 
+    //C2PA - Signing command, for a private key which is not readable (HSM, key management service, encrypted file...)
+    C2PA_SignCommand_Edit=new QLineEdit();
+    C2PA_SignCommand_Edit->setToolTip("Command line used instead of the private key file, e.g. for a key in a HSM or in a key management service. It receives the data to sign (not its hash) in its standard input, and must write the signature (binary) in its standard output.");
+
     //C2PA - Algorithm and TA-URL
     C2PA_SignAlgorithm_Combo=new QComboBox();
     C2PA_SignAlgorithm_Combo->addItem("ES256 (ECDSA P-256 / SHA-256)", "es256");
@@ -1479,18 +1494,20 @@ void GUI_Preferences::Create()
     C2PA_SignCredentials_Layout->addWidget(new QLabel("Private key file:"), 1, 0);
     C2PA_SignCredentials_Layout->addWidget(C2PA_SignPrivateKey_Path, 1, 1);
     C2PA_SignCredentials_Layout->addWidget(C2PA_SignPrivateKey_Browse, 1, 2);
-    C2PA_SignCredentials_Layout->addWidget(new QLabel("Algorithm:"), 2, 0);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_SignAlgorithm_Combo, 2, 1);
-    C2PA_SignCredentials_Layout->addWidget(new QLabel("Timestamp authority URL (optional):"), 3, 0);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_SignTA_URL_Edit, 3, 1);
-    C2PA_SignCredentials_Layout->addWidget(new QLabel("User anchors file (optional, for verification):"), 4, 0);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_UserAnchors_Path, 4, 1);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_UserAnchors_Browse, 4, 2);
-    C2PA_SignCredentials_Layout->addWidget(new QLabel("Trust list files (optional, for verification):"), 5, 0);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Path, 5, 1);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Browse, 5, 2);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Info, 6, 1);
-    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Reset, 6, 2);
+    C2PA_SignCredentials_Layout->addWidget(new QLabel("Signing command (optional, instead of the private key):"), 2, 0);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_SignCommand_Edit, 2, 1);
+    C2PA_SignCredentials_Layout->addWidget(new QLabel("Algorithm:"), 3, 0);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_SignAlgorithm_Combo, 3, 1);
+    C2PA_SignCredentials_Layout->addWidget(new QLabel("Timestamp authority URL (optional):"), 4, 0);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_SignTA_URL_Edit, 4, 1);
+    C2PA_SignCredentials_Layout->addWidget(new QLabel("User anchors file (optional, for verification):"), 5, 0);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_UserAnchors_Path, 5, 1);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_UserAnchors_Browse, 5, 2);
+    C2PA_SignCredentials_Layout->addWidget(new QLabel("Trust list files (optional, for verification):"), 6, 0);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Path, 6, 1);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Browse, 6, 2);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Info, 7, 1);
+    C2PA_SignCredentials_Layout->addWidget(C2PA_TrustList_Reset, 7, 2);
 
     QGroupBox* C2PA_SignCredentials=new QGroupBox("Signing certificate, private key and options");
     C2PA_SignCredentials->setLayout(C2PA_SignCredentials_Layout);
@@ -1508,6 +1525,7 @@ void GUI_Preferences::Create()
         //Also set directly on the children: a disabled child under the cursor does not necessarily forward to the group box's own tooltip
         C2PA_SignCertificate_Browse->setToolTip(Tip);
         C2PA_SignPrivateKey_Browse->setToolTip(Tip);
+        C2PA_SignCommand_Edit->setToolTip(Tip);
         C2PA_SignAlgorithm_Combo->setToolTip(Tip);
         C2PA_SignTA_URL_Edit->setToolTip(Tip);
         C2PA_UserAnchors_Browse->setToolTip(Tip);
@@ -1585,6 +1603,8 @@ void GUI_Preferences::LoadOriginalConfig()
     Main->C2PA_SignCertificate_Set(string());
     C2PA_SignPrivateKey_Path->setText(QString());
     Main->C2PA_SignPrivateKey_Set(string());
+    C2PA_SignCommand_Edit->setText(QString());
+    Main->C2PA_SignCommand_Set(string());
     C2PA_SignAlgorithm_Combo->setCurrentIndex(0);
     Main->C2PA_SignAlgorithm_Set(C2PA_SignAlgorithm_Combo->currentData().toString().toStdString());
     C2PA_SignTA_URL_Edit->setText(QString());

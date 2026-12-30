@@ -184,6 +184,7 @@ int Parse(Core &C, string &Argument)
     OPTION("--c2pa-sign-manifest=",                         C2PA_Sign_Manifest)
     OPTION("--c2pa-sign-certificate=",                      C2PA_Sign_Certificate)
     OPTION("--c2pa-sign-key=",                              C2PA_Sign_Key)
+    OPTION("--c2pa-sign-command=",                          C2PA_Sign_Command)
     OPTION("--c2pa-sign-algorithm=",                        C2PA_Sign_Algorithm)
     OPTION("--c2pa-sign-ta-url=",                           C2PA_Sign_TA_URL)
     OPTION("--c2pa-user-anchors=",                          C2PA_UserAnchors)
@@ -1167,6 +1168,18 @@ CL_OPTION(C2PA_Sign_Key)
         return 1;
     }
     C.C2PA_SignPrivateKey.assign(Content);
+
+    return -2; //Continue
+}
+
+//---------------------------------------------------------------------------
+CL_OPTION(C2PA_Sign_Command)
+{
+    if (!C2PA_IsAvailable())
+        return 1;
+
+    //Form : --c2pa-sign-command=(Value)
+    C.C2PA_SignCommand.assign(Argument, 20, std::string::npos);
 
     return -2; //Continue
 }

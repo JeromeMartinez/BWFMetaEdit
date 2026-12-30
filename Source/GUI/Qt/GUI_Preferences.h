@@ -268,6 +268,7 @@ private:
     QPushButton*    C2PA_SignCertificate_Browse;
     QLineEdit*      C2PA_SignPrivateKey_Path;
     QPushButton*    C2PA_SignPrivateKey_Browse;
+    QLineEdit*      C2PA_SignCommand_Edit;
     QComboBox*      C2PA_SignAlgorithm_Combo;
     QLineEdit*      C2PA_SignTA_URL_Edit;
     QLineEdit*      C2PA_UserAnchors_Path;

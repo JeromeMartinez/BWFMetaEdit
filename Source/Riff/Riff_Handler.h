@@ -150,6 +150,7 @@ public:
     bool            C2PA_SignSidecar; //The signed manifest is written in another file, and the file itself is written only if it is modified
     string          C2PA_SignCertificate;
     string          C2PA_SignPrivateKey;
+    string          C2PA_SignCommand; //Command line used instead of the private key, it gets the data to sign and provides the signature
     string          C2PA_SignAlgorithm;
     string          C2PA_SignTA_URL;
     string          C2PA_UserAnchors;
