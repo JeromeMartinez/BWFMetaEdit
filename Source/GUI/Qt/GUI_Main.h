@@ -78,6 +78,7 @@ public:
 private:
     //Menu - List
     void Menu_Create();
+    void Menu_Icons_Update();
     QMenu*          Menu_File;
     QAction*        Menu_File_Open_Files;
     QAction*        Menu_File_Open_Directory;
@@ -253,6 +254,7 @@ private:
     void dragEnterEvent(QDragEnterEvent *Event);
     void dropEvent(QDropEvent *Event);
     void closeEvent(QCloseEvent *Event);
+    void changeEvent(QEvent *Event);
     QProgressDialog* ProgressDialog;
     QTimer* Timer;
 
@@ -273,6 +275,7 @@ private:
     open_timer_init Open_Timer_Action;
 
     bool ShouldApplyDarkTheme();
+    bool DarkTheme;
 };
 
 #endif

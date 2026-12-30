@@ -17,7 +17,7 @@ Control {
         return Qt.darker(color, 1.25)
     }
     visible: true
-    Material.theme: Material.System
+    Material.theme: DarkTheme ? Material.Dark : Material.Light // Not Material.System, it is evaluated only at startup
     Material.accent: "dodgerblue"
     Rectangle
     {

@@ -27,6 +27,7 @@
 #endif // defined(C2PA_DYNAMIC_LOADING)
 #endif // defined(ENABLE_C2PA)
 #include "GUI/Qt/GUI_Main_xxxx_EditMenu.h"
+#include "GUI/Qt/GUI_Colors.h"
 #include "Common/Core.h"
 #include "ZenLib/ZtringListList.h"
 #include <QLabel>
@@ -703,6 +704,7 @@ GUI_Main_PerFile::GUI_Main_PerFile(Core* _C, GUI_Main* parent)
     //Model->Set_Mode(PerFileModel::DisplayMode);
 
     rootContext()->setContextProperty("Model", Model);
+    rootContext()->setContextProperty("DarkTheme", GUI_Colors::IsDarkTheme());
     setResizeMode(QQuickWidget::SizeRootObjectToView);
 
     setSource(QUrl("qrc:/PerFile.qml"));
@@ -733,6 +735,15 @@ bool GUI_Main_PerFile::event (QEvent* Event)
         Model->Fill();
 
         setFocus();
+        Event->accept();
+        return true;
+    }
+
+    //Theme has changed
+    if (Event->type()==(QEvent::Type)(QEvent::User+4))
+    {
+        rootContext()->setContextProperty("DarkTheme", GUI_Colors::IsDarkTheme());
+
         Event->accept();
         return true;
     }

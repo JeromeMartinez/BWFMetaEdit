@@ -72,7 +72,9 @@ GUI_Main::GUI_Main(Core* _C)
     setMinimumSize(640, 480);
 
     //Menu and ToolBar
+    DarkTheme=ShouldApplyDarkTheme();
     Menu_Create();
+    Menu_Icons_Update();
     ToolBar_Create();
 
     //Timer
@@ -214,6 +216,24 @@ void GUI_Main::View_Refresh(view View_New)
 //***************************************************************************
 // Events
 //***************************************************************************
+
+//---------------------------------------------------------------------------
+void GUI_Main::changeEvent(QEvent *Event)
+{
+    QMainWindow::changeEvent(Event);
+
+    //The system theme may be changed while the application is running
+    if ((Event->type()==QEvent::PaletteChange || Event->type()==QEvent::ApplicationPaletteChange) && ShouldApplyDarkTheme()!=DarkTheme)
+    {
+        DarkTheme=!DarkTheme;
+        Menu_Icons_Update();
+        if (View)
+        {
+            QEvent ThemeEvent((QEvent::Type)(QEvent::User+4));
+            QApplication::sendEvent(View, &ThemeEvent);
+        }
+    }
+}
 
 //---------------------------------------------------------------------------
 void GUI_Main::dragEnterEvent(QDragEnterEvent *Event)

@@ -247,6 +247,18 @@ bool GUI_Main_xxxx__Common::event (QEvent* Event)
         return true;
     }
 
+    //Theme has changed
+    if (Event->type()==(QEvent::Type)(QEvent::User+4))
+    {
+        Updating=true; //Only the colors are changed, not the content
+        Colors_Update();
+        Updating=false;
+        viewport()->update();
+
+        Event->accept();
+        return true;
+    }
+
     return QTableWidget::event(Event);
 }
 
