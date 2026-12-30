@@ -17,8 +17,10 @@
 #include "GUI/Qt/GUI_Main_xxxx_EditMenu.h"
 #include <QTableWidget>
 #include <QItemDelegate>
+#include <QPersistentModelIndex>
 #include <string>
 class QEvent;
+class QDialog;
 class GUI_Main;
 class Core;
 using namespace std;
@@ -57,6 +59,13 @@ protected:
     void                    Sort_Order_Set      (Qt::SortOrder Order) { Order=Order; };
 
 private:
+    //Edition
+    bool                    Edit_Cell           (const QPersistentModelIndex &index, EditTrigger trigger, QEvent *Event);
+    bool                    Edit_Exec           (QDialog* Edit, const QModelIndex &Index, bool Modified); //Show the dialog with additional buttons for going to adjacent fields, return true if accepted
+    QModelIndex             Edit_Neighbor       (const QModelIndex &Index, int RowStep, int ColumnStep); //Next field with an editable content in the requested direction
+    QPersistentModelIndex   Edit_Next;          //Field to edit after the current one
+    QByteArray              Edit_Geometry;      //Geometry of the previous dialog, if to be reused
+
     GUI_Main_xxxx_EditMenu* MenuHandler;
     static int              SortColumn;
     static Qt::SortOrder    SortOrder;
